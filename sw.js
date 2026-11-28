@@ -1,9 +1,11 @@
 /* Offline support: network-first for app files, falling back to cache. */
-const CACHE = 'aitrack-v7';
+const CACHE = 'aitrack-v8';
 const ASSETS = ['./', 'index.html', 'css/style.css', 'js/config.js', 'js/utils.js', 'js/store.js', 'js/cloud.js', 'js/charts.js', 'js/app.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // 'reload' skips the browser's HTTP cache (GitHub Pages lets it keep files for 10 minutes),
+  // so a new version never gets cached together with old files.
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -25,7 +27,8 @@ self.addEventListener('fetch', (e) => {
   // Never cache API / auth calls or other origins.
   if (new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    // 'no-cache' asks the server whether the file changed (cheap with ETags) instead of trusting the HTTP cache.
+    fetch(e.request, { cache: 'no-cache' })
       .then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); return res; })
       .catch(() => caches.match(e.request).then((r) => r || caches.match('index.html')))
   );

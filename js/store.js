@@ -43,6 +43,14 @@
     }
     return out;
   }
+  /** No default "food" category (deleted or self-made)? Give the food menus to the first food-like one instead. */
+  function foodMenusFallback(list) {
+    if (list.some((c) => c.id === 'food')) return list;
+    const i = list.findIndex((c) => !Array.isArray(c.menus) && /กิน|อาหาร/.test(c.name));
+    if (i >= 0) list[i] = { ...list[i], menus: DEFAULT_MENUS.food.slice() };
+    return list;
+  }
+
   /** Categories without a menu list yet get the defaults once; an emptied list stays empty. */
   function withMenus(c) {
     if (Array.isArray(c.menus)) return { ...c, menus: normMenus(c.menus) };
@@ -94,7 +102,7 @@
     const ok = (list) => Array.isArray(list) && list.length && list.every((x) => x && x.id && x.name);
     const rename = (x) => (RENAMED_DEFAULTS[x.id] && x.name === RENAMED_DEFAULTS[x.id][0] ? { ...x, name: RENAMED_DEFAULTS[x.id][1] } : x);
     return {
-      expense: (ok(c && c.expense) ? c.expense.map(rename) : clone(base.expense)).map(withMenus),
+      expense: foodMenusFallback((ok(c && c.expense) ? c.expense.map(rename) : clone(base.expense)).map(withMenus)),
       income: (ok(c && c.income) ? c.income : clone(base.income)).map(withMenus),
     };
   }

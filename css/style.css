@@ -424,6 +424,8 @@ a.chip { color: var(--text-2); text-decoration: none; }
 .chip-price { font-weight: 400; color: var(--text-2); font-size: .78rem; }
 .add-menu { border-style: dashed; color: var(--text-2); }
 .menu-cat { margin: 10px 0; }
+.quick-menus { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 4px; }
+.quick-menus .chip { text-decoration: none; }
 .menu-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .menu-tag { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: .85rem; }
 .menu-del { border: 0; background: transparent; color: var(--muted); width: 26px; height: 26px; border-radius: 50%; cursor: pointer; }
