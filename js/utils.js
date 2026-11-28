@@ -338,6 +338,19 @@
     return { spent, everyday, projected: round2(spent + (everyday / elapsed) * (days - elapsed)), elapsed, days };
   }
 
+  /** Totals per note (blank notes grouped as ''), biggest total first: [{note, count, total}] */
+  function byNote(txs) {
+    const map = new Map();
+    for (const t of txs) {
+      const note = (t.note || '').trim();
+      const e = map.get(note) || { note, count: 0, total: 0 };
+      e.count++; e.total += t.amount;
+      map.set(note, e);
+    }
+    return [...map.values()].map((e) => ({ ...e, total: round2(e.total) }))
+      .sort((a, b) => (!a.note) - (!b.note) || b.total - a.total);
+  }
+
   /** Days in 1..uptoDay with no expense at all. */
   function noSpendDays(txs, year, month, uptoDay) {
     const days = byDay(txs, year, month).slice(0, uptoDay);
@@ -397,7 +410,7 @@
     byDay, byMonth, groupByDate, percentChange, toCSV, escapeHTML, round2,
     nowHHMM, TIME_BUCKETS, timeBucket, byTimeOfDay, planTotals, planByCategory, findSampleIds,
     quarterOf, filterByQuarter, cutQuarter, quarterLabel, quarterMonths, shiftQuarter, byQuarter,
-    monthSeries, isPlanTx, WEEKDAYS, byWeekday, frequentNotes, categoryVsAverage, projectMonth, noSpendDays,
+    monthSeries, isPlanTx, WEEKDAYS, byWeekday, frequentNotes, categoryVsAverage, projectMonth, noSpendDays, byNote,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

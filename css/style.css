@@ -418,6 +418,19 @@ a.chip { color: var(--text-2); text-decoration: none; }
 .note-chips:empty { display: none; }
 .note-chip { font-size: .82rem; padding: 4px 10px; }
 .note-chip.suggested { border-color: var(--primary); color: var(--primary); }
+.note-chips .chip-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; }
+.chip-label { font-size: .78rem; color: var(--text-2); margin-right: 2px; }
+.menu-chip { font-weight: 600; }
+.chip-price { font-weight: 400; color: var(--text-2); font-size: .78rem; }
+.add-menu { border-style: dashed; color: var(--text-2); }
+.menu-cat { margin: 10px 0; }
+.menu-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.menu-tag { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: .85rem; }
+.menu-del { border: 0; background: transparent; color: var(--muted); width: 26px; height: 26px; border-radius: 50%; cursor: pointer; }
+.menu-del:hover { background: var(--surface-2); color: var(--critical); }
+.menu-form { margin-top: 12px; flex-wrap: wrap; }
+.menu-form select { max-width: 12em; }
+.menu-form input { flex: 1; min-width: 8em; }
 .note-chip.picked { background: var(--primary-soft); border-color: var(--primary); color: var(--text); font-weight: 600; }
 input[type="time"], input[type="date"] { min-height: 42px; }
 
