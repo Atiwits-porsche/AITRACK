@@ -384,8 +384,6 @@
     }
 
     const buckets = U.byTimeOfDay(txs).filter((b) => b.count);
-    const items = U.byNote(txs);
-    const shownItems = items.length > 8 ? [...items.slice(0, 7), items.slice(7).reduce((a, r) => ({ note: `อื่นๆ (${items.length - 7} รายการ)`, count: a.count + r.count, total: U.round2(a.total + r.total), rest: true }), { count: 0, total: 0 })] : items;
     const days = Array.from({ length: dim }, () => 0);
     for (const t of txs) days[Number(t.date.slice(8, 10)) - 1] += t.amount;
 
@@ -395,10 +393,6 @@
         <h1 class="cat-title"><span class="tx-icon" style="--cat:${catColor(cat)}">${esc(cat.icon)}</span>${esc(cat.name)}</h1>
         <button class="btn primary" data-act="add-in-cat" data-id="${esc(id)}">+ บันทึก${esc(cat.name)}</button>
       </div>
-      ${type === 'expense' ? `<div class="quick-menus" aria-label="บันทึกด่วน">${S.menusOf(id).map((m) => {
-        const last = lastAmount(id, m);
-        return `<button class="chip menu-chip" data-act="add-menu-item" data-id="${esc(id)}" data-name="${esc(m)}">+ ${esc(m)}${last ? ` <span class="chip-price">${U.formatMoney(last, { noDecimals: last % 1 === 0 })}</span>` : ''}</button>`;
-      }).join('')}<a class="chip add-menu" href="#/settings" data-act="goto-menus">${S.menusOf(id).length ? '✏️ แก้เมนู' : '+ เพิ่มเมนูลัด'}</a></div>` : ''}
       ${monthSwitcher()}
       <div class="stats four">
         ${stat(verb, U.formatMoney(total), type, deltaText(total, prevTotal, type === 'income'))}
@@ -426,15 +420,6 @@
             [{ label: cat.name, color: catColor(cat) }], { label: `${cat.name}รายวัน`, labelEvery: 5, height: 180, width: Math.min(chartWidth(), 460) })}
         </section>
       </div>
-      ${items.some((r) => r.note) ? `<section class="card">
-        <h2>แยกตาม${isFoodCategory(id) ? 'เมนู' : 'รายการ'}</h2>
-        <table class="table">
-          <thead><tr><th>${isFoodCategory(id) ? 'เมนู' : 'รายการ'}</th><th class="num">ครั้ง</th><th class="num">รวม</th><th class="num">เฉลี่ย/ครั้ง</th></tr></thead>
-          <tbody>${shownItems.map((r) => `<tr><td>${r.note ? esc(r.note) : '<span class="muted">ไม่ได้ระบุ</span>'}
-              <div class="pct-bar"><span style="width:${total ? (r.total / total) * 100 : 0}%;background:${catColor(cat)}"></span></div></td>
-            <td class="num">${r.count}</td><td class="num">${U.formatMoney(r.total)}</td><td class="num">${U.formatMoney(r.total / r.count)}</td></tr>`).join('')}</tbody>
-        </table>
-      </section>` : ''}
       <h2 class="section-title">รายการทั้งหมด (${txs.length})</h2>
       <div class="cat-entries">${txGroupsHTML(txs, { showCat: false })}</div>`}`;
   }
@@ -940,7 +925,6 @@
       ${sampleBanner()}
       ${accountSection()}
       ${planSettingsCard()}
-      ${menuSettingsCard()}
       <section class="card">
         <h2>งบประมาณรายจ่ายรวมต่อเดือน</h2>
         <form id="budgetForm" class="row">
@@ -972,14 +956,6 @@
       Cloud.saveConfig(url, key);
       Cloud.leaveLocalMode();
       location.reload();
-    });
-
-    $('#menuForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const f = e.target;
-      if (!S.addMenu(f.cat.value, f.name.value)) return toast('เพิ่มไม่ได้ (มีได้สูงสุด 24 รายการต่อหมวด)');
-      toast(`เพิ่ม "${f.name.value.trim()}" ในหมวด${catName(f.cat.value)}แล้ว`);
-      render();
     });
 
     $('#budgetForm').addEventListener('submit', (e) => {
@@ -1050,25 +1026,6 @@
         <input name="url" placeholder="https://xxxx.supabase.co" autocomplete="off" aria-label="Supabase URL">
         <input name="key" placeholder="anon / publishable key" autocomplete="off" aria-label="Supabase anon key">
         <button class="btn primary">เชื่อมต่อ</button>
-      </form>
-    </section>`;
-  }
-
-  /** Quick menus per category: the one-tap buttons in the entry form. */
-  function menuSettingsCard() {
-    const cats = S.categories.expense;
-    const withMenus = cats.filter((c) => (c.menus || []).length);
-    const def = (cats.find((c) => c.id === 'food') || cats[0]).id;
-    return `<section class="card">
-      <h2>เมนู / รายการลัด</h2>
-      <p class="muted small">เป็นปุ่มลัดตอนบันทึกรายจ่าย แตะแล้วใส่ชื่อและราคาล่าสุดให้ทันที</p>
-      ${withMenus.length ? withMenus.map((c) => `<div class="menu-cat"><div class="small"><b>${esc(c.icon)} ${esc(c.name)}</b></div>
-        <div class="menu-tags">${c.menus.map((m) => `<span class="menu-tag">${esc(m)}<button type="button" class="menu-del" data-act="del-menu" data-id="${esc(c.id)}" data-name="${esc(m)}" aria-label="ลบ ${esc(m)}">✕</button></span>`).join('')}</div></div>`).join('')
-        : '<p class="muted small">ยังไม่มีรายการลัด</p>'}
-      <form id="menuForm" class="row menu-form">
-        <select name="cat" aria-label="หมวดหมู่">${cats.map((c) => `<option value="${esc(c.id)}"${c.id === def ? ' selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</select>
-        <input name="name" placeholder="เช่น ข้าวมันไก่" maxlength="30" required aria-label="ชื่อเมนูใหม่">
-        <button class="btn">เพิ่ม</button>
       </form>
     </section>`;
   }
@@ -1180,15 +1137,15 @@
     formType = tx ? tx.type : (preset.type || (state.type === 'income' ? 'income' : 'expense'));
     formCat = tx ? tx.categoryId : (preset.categoryId || null);
     $('#txTitle').textContent = tx ? 'แก้ไขรายการ' : 'บันทึกรายการใหม่';
-    $('#fAmount').value = tx ? String(tx.amount) : (preset.amount ? String(preset.amount) : '');
+    $('#fAmount').value = tx ? String(tx.amount) : '';
     $('#fDate').value = tx ? tx.date : (isCurrentMonth() ? U.toISODate(today) : U.toISODate(new Date(state.year, state.month, 1)));
     $('#fTime').value = tx ? (tx.time || '') : U.nowHHMM();
-    $('#fNote').value = tx ? tx.note : (preset.note || '');
+    $('#fNote').value = tx ? tx.note : '';
     $('#fDelete').hidden = !tx;
     $('#fErr').textContent = '';
     paintForm();
     dlg.showModal();
-    setTimeout(() => { $('#fAmount').focus(); $('#fAmount').select(); }, 50);
+    setTimeout(() => $('#fAmount').focus(), 50);
   }
 
   function paintForm() {
@@ -1206,19 +1163,8 @@
     return !!c && (c.id === 'food' || /กิน|อาหาร/.test(c.name));
   }
 
-  /** Most recent amount paid for this note in this category, or null. */
-  function lastAmount(catId, note) {
-    let best = null;
-    for (const t of S.transactions) {
-      if (t.categoryId !== catId || t.note !== note) continue;
-      if (!best || t.date > best.date || (t.date === best.date && (t.createdAt || 0) > (best.createdAt || 0))) best = t;
-    }
-    return best ? best.amount : null;
-  }
-
-  /** One-tap notes: the category's menus (with last price), meals for food, plus notes used recently. */
+  /** One-tap notes: meals for food, plus notes used recently in this category. */
   function paintNoteChips() {
-    const menus = formType === 'expense' && formCat ? S.menusOf(formCat) : [];
     const chips = [];
     let suggested = null;
     if (formType === 'expense' && isFoodCategory(formCat)) {
@@ -1226,7 +1172,7 @@
       const b = U.timeBucket($('#fTime').value);
       if (b && !editing) suggested = b.meal;
     }
-    const seen = new Set([...chips, ...menus]);
+    const seen = new Set(chips);
     let recent = 0;
     const history = S.transactions.filter((t) => t.categoryId === formCat && t.note)
       .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
@@ -1234,13 +1180,7 @@
       if (recent >= 6) break;
       if (!seen.has(t.note)) { seen.add(t.note); chips.push(t.note); recent++; }
     }
-    const note = $('#fNote').value.trim();
-    const chip = (n, cls, extra) => `<button type="button" class="chip note-chip${cls}${n === note ? ' picked' : ''}" data-note="${esc(n)}">${esc(n)}${extra || ''}</button>`;
-    const menuRow = formType === 'expense' && formCat ? `<div class="chip-group" aria-label="เมนูลัด"><span class="chip-label">${isFoodCategory(formCat) ? 'เมนู' : 'รายการลัด'}</span>
-      ${menus.map((m) => { const last = lastAmount(formCat, m); return chip(m, ' menu-chip', last ? ` <span class="chip-price">${U.formatMoney(last, { noDecimals: last % 1 === 0 })}</span>` : ''); }).join('')}
-      <button type="button" class="chip note-chip add-menu" data-add-menu>+ เพิ่ม${isFoodCategory(formCat) ? 'เมนู' : ''}</button></div>` : '';
-    const otherRow = chips.length ? `<div class="chip-group">${chips.map((n) => chip(n, n === suggested ? ' suggested' : '')).join('')}</div>` : '';
-    $('#fChips').innerHTML = menuRow + otherRow;
+    $('#fChips').innerHTML = chips.map((n) => `<button type="button" class="chip note-chip${n === suggested ? ' suggested' : ''}" data-note="${esc(n)}">${esc(n)}</button>`).join('');
   }
 
   form.addEventListener('click', (e) => {
@@ -1248,24 +1188,8 @@
     if (t) { formType = t.dataset.ftype; paintForm(); return; }
     const c = e.target.closest('[data-cat]');
     if (c) { formCat = c.dataset.cat; form.querySelectorAll('[data-cat]').forEach((b) => b.setAttribute('aria-pressed', String(b === c))); paintNoteChips(); return; }
-    if (e.target.closest('[data-add-menu]')) {
-      const typed = $('#fNote').value.trim();
-      const name = prompt(`ชื่อ${isFoodCategory(formCat) ? 'เมนู' : 'รายการ'}ใหม่ (จะเป็นปุ่มลัดในหมวด "${catName(formCat)}")`, typed && !S.menusOf(formCat).includes(typed) ? typed : '');
-      if (name && name.trim()) {
-        if (!S.addMenu(formCat, name)) { toast('เพิ่มไม่ได้ (มีได้สูงสุด 24 รายการต่อหมวด)'); return; }
-        $('#fNote').value = name.trim().slice(0, 30);
-        paintNoteChips();
-      }
-      return;
-    }
     const n = e.target.closest('[data-note]');
-    if (n) {
-      $('#fNote').value = n.dataset.note;
-      form.querySelectorAll('[data-note]').forEach((b) => b.classList.toggle('picked', b === n));
-      // Menus remember their last price: fill it in when no amount was typed yet, ready to overwrite.
-      const last = n.classList.contains('menu-chip') && !$('#fAmount').value.trim() ? lastAmount(formCat, n.dataset.note) : null;
-      if (last) { $('#fAmount').value = String(last); $('#fAmount').select(); }
-    }
+    if (n) { $('#fNote').value = n.dataset.note; form.querySelectorAll('[data-note]').forEach((b) => b.classList.toggle('picked', b === n)); }
   });
   $('#fTime').addEventListener('change', paintNoteChips);
 
@@ -1397,17 +1321,6 @@
     'clear-config': () => { if (confirm('ยกเลิกการเชื่อมต่อ Supabase ในเบราว์เซอร์นี้?')) { Cloud.clearConfig(); location.reload(); } },
     'migrate': () => { const n = Cloud.migrateLocalData(); toast(`ย้ายข้อมูล ${n} รายการขึ้นบัญชีแล้ว`); render(); },
     'skip-migrate': () => { Cloud.skipMigration(); render(); },
-    'add-menu-item': (el) => {
-      const cat = S.getCategory(el.dataset.id);
-      if (cat) openDialog(null, { type: catType(cat), categoryId: cat.id, note: el.dataset.name, amount: lastAmount(cat.id, el.dataset.name) });
-    },
-    'goto-menus': () => { location.hash = '#/settings'; setTimeout(() => { const f = $('#menuForm'); if (f) f.scrollIntoView({ block: 'center' }); }, 60); },
-    'del-menu': (el) => {
-      const { id, name } = el.dataset;
-      S.removeMenu(id, name);
-      render();
-      toast(`ลบ "${name}" แล้ว`, 'เลิกทำ', () => { S.addMenu(id, name); render(); });
-    },
     'del-cat': (el) => {
       const cat = S.getCategory(el.dataset.id);
       const n = S.usageCount(el.dataset.id);
@@ -1518,17 +1431,6 @@
   Cloud.init().catch((e) => console.error('Cloud init failed', e)).finally(render);
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    // Pick up a new version without the person having to refresh twice: check when the app comes back
-    // into view, and reload once the new worker takes over (after the entry form is closed).
-    const hadController = !!navigator.serviceWorker.controller;
-    let reloading = false;
-    const reloadNow = () => { if (!reloading) { reloading = true; location.reload(); } };
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadController) return;
-      if (dlg.open) dlg.addEventListener('close', reloadNow, { once: true }); else reloadNow();
-    });
-    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
-    }).catch(() => {});
+    navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 })();

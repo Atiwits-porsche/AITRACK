@@ -32,31 +32,6 @@
 
   const clone = (o) => JSON.parse(JSON.stringify(o));
 
-  // Quick menus per category (one-tap buttons in the entry form). Stored on the category, so they sync with it.
-  const DEFAULT_MENUS = { food: ['หม่าล่าตัก', 'หม่าล่าถ้วย'] };
-  const MENU_MAX = 24;
-  function normMenus(list) {
-    const out = [];
-    for (const m of Array.isArray(list) ? list : []) {
-      const v = String(m == null ? '' : m).trim().slice(0, 30);
-      if (v && !out.includes(v) && out.length < MENU_MAX) out.push(v);
-    }
-    return out;
-  }
-  /** No default "food" category (deleted or self-made)? Give the food menus to the first food-like one instead. */
-  function foodMenusFallback(list) {
-    if (list.some((c) => c.id === 'food')) return list;
-    const i = list.findIndex((c) => !Array.isArray(c.menus) && /กิน|อาหาร/.test(c.name));
-    if (i >= 0) list[i] = { ...list[i], menus: DEFAULT_MENUS.food.slice() };
-    return list;
-  }
-
-  /** Categories without a menu list yet get the defaults once; an emptied list stays empty. */
-  function withMenus(c) {
-    if (Array.isArray(c.menus)) return { ...c, menus: normMenus(c.menus) };
-    return DEFAULT_MENUS[c.id] ? { ...c, menus: DEFAULT_MENUS[c.id].slice() } : c;
-  }
-
   const SAMPLE_PLAN = [
     { id: 'sample-salary', kind: 'income', categoryId: 'salary', amount: 35000, label: 'เงินเดือน' },
     { id: 'sample-rent', kind: 'fixed', categoryId: 'home', amount: 8500, label: 'ค่าห้อง' },
@@ -70,7 +45,7 @@
   const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
   function fresh() {
-    return { version: 1, transactions: [], categories: normCategories(null), settings: { budget: 0, plan: { items: [] } } };
+    return { version: 1, transactions: [], categories: clone(DEFAULT_CATEGORIES), settings: { budget: 0, plan: { items: [] } } };
   }
 
   /** Monthly plan: [{id, kind: 'income'|'fixed'|'budget', categoryId, amount, label}] */
@@ -102,8 +77,8 @@
     const ok = (list) => Array.isArray(list) && list.length && list.every((x) => x && x.id && x.name);
     const rename = (x) => (RENAMED_DEFAULTS[x.id] && x.name === RENAMED_DEFAULTS[x.id][0] ? { ...x, name: RENAMED_DEFAULTS[x.id][1] } : x);
     return {
-      expense: foodMenusFallback((ok(c && c.expense) ? c.expense.map(rename) : clone(base.expense)).map(withMenus)),
-      income: (ok(c && c.income) ? c.income : clone(base.income)).map(withMenus),
+      expense: ok(c && c.expense) ? c.expense.map(rename) : clone(base.expense),
+      income: ok(c && c.income) ? c.income : clone(base.income),
     };
   }
 
@@ -211,24 +186,6 @@
       }
       save(); settingsChanged();
       return true;
-    },
-    menusOf(id) { const c = Store.getCategory(id); return (c && c.menus) || []; },
-    addMenu(id, name) {
-      const c = Store.getCategory(id);
-      const v = String(name || '').trim().slice(0, 30);
-      if (!c || !v) return false;
-      const list = c.menus || [];
-      if (list.includes(v)) return true;
-      if (list.length >= MENU_MAX) return false;
-      c.menus = [...list, v];
-      save(); settingsChanged();
-      return true;
-    },
-    removeMenu(id, name) {
-      const c = Store.getCategory(id);
-      if (!c || !c.menus) return;
-      c.menus = c.menus.filter((m) => m !== name);
-      save(); settingsChanged();
     },
     usageCount(id) { return data.transactions.filter((t) => t.categoryId === id).length; },
 

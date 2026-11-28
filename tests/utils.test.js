@@ -199,9 +199,3 @@ test('cutQuarter keeps the same span of a quarter', () => {
   const txs = [tx('2026-07-31', 1, 'a'), tx('2026-08-17', 2, 'a'), tx('2026-08-18', 4, 'a'), tx('2026-09-01', 8, 'a')];
   assert.deepEqual(U.cutQuarter(txs, 1, 17).map((t) => t.amount), [1, 2]);
 });
-
-test('byNote totals per note, blank notes last', () => {
-  const rows = U.byNote([tx('2026-11-01', 120, 'food', { note: 'หม่าล่าตัก' }), tx('2026-11-02', 89, 'food', { note: 'หม่าล่าถ้วย' }),
-    tx('2026-11-03', 150, 'food', { note: 'หม่าล่าตัก ' }), tx('2026-11-03', 500, 'food')]);
-  assert.deepEqual(rows.map((r) => [r.note, r.count, r.total]), [['หม่าล่าตัก', 2, 270], ['หม่าล่าถ้วย', 1, 89], ['', 1, 500]]);
-});
