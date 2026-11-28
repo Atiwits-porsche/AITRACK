@@ -161,6 +161,16 @@ async function addTx(p, amount, note, income) {
   assert.equal(serverTx('u-0').filter((r) => r.id.startsWith('plan-p2-')).length, 1, 'rent recorded once');
   console.log('5b ok: plan + meal time sync, no duplicate rent');
 
+  // 5d) categories saved by an older app version (no menus): the mala menus still appear, and new menus sync
+  for (const r of db.user_settings) r.categories = JSON.parse(JSON.stringify(r.categories, (k, v) => (k === 'menus' ? undefined : v)));
+  await B.p.reload(); await B.p.waitForSelector('#syncBadge');
+  await B.p.evaluate(() => AICloud.syncNow());
+  await B.p.goto(BASE + '#/categories/food'); await B.p.waitForSelector('.quick-menus');
+  assert.deepEqual(await B.p.$$eval('.quick-menus [data-act="add-menu-item"]', (n) => n.map((x) => x.dataset.name)), ['หม่าล่าตัก', 'หม่าล่าถ้วย'], 'B shows mala');
+  await A.p.evaluate(() => AIStore.addMenu('food', 'ข้าวมันไก่')); await wait(800);
+  assert.deepEqual(await B.p.evaluate(() => AIStore.menusOf('food')), ['หม่าล่าตัก', 'หม่าล่าถ้วย', 'ข้าวมันไก่'], 'menu synced');
+  console.log('5d ok: mala menus on an old account + menu sync');
+
   // 5c) database still on the first schema version: app keeps working, local time kept, notice shown
   legacy = true;
   await A.p.goto(BASE + '#/');
