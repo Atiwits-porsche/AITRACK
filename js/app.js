@@ -395,6 +395,10 @@
         <h1 class="cat-title"><span class="tx-icon" style="--cat:${catColor(cat)}">${esc(cat.icon)}</span>${esc(cat.name)}</h1>
         <button class="btn primary" data-act="add-in-cat" data-id="${esc(id)}">+ บันทึก${esc(cat.name)}</button>
       </div>
+      ${type === 'expense' ? `<div class="quick-menus" aria-label="บันทึกด่วน">${S.menusOf(id).map((m) => {
+        const last = lastAmount(id, m);
+        return `<button class="chip menu-chip" data-act="add-menu-item" data-id="${esc(id)}" data-name="${esc(m)}">+ ${esc(m)}${last ? ` <span class="chip-price">${U.formatMoney(last, { noDecimals: last % 1 === 0 })}</span>` : ''}</button>`;
+      }).join('')}<a class="chip add-menu" href="#/settings" data-act="goto-menus">${S.menusOf(id).length ? '✏️ แก้เมนู' : '+ เพิ่มเมนูลัด'}</a></div>` : ''}
       ${monthSwitcher()}
       <div class="stats four">
         ${stat(verb, U.formatMoney(total), type, deltaText(total, prevTotal, type === 'income'))}
@@ -1176,15 +1180,15 @@
     formType = tx ? tx.type : (preset.type || (state.type === 'income' ? 'income' : 'expense'));
     formCat = tx ? tx.categoryId : (preset.categoryId || null);
     $('#txTitle').textContent = tx ? 'แก้ไขรายการ' : 'บันทึกรายการใหม่';
-    $('#fAmount').value = tx ? String(tx.amount) : '';
+    $('#fAmount').value = tx ? String(tx.amount) : (preset.amount ? String(preset.amount) : '');
     $('#fDate').value = tx ? tx.date : (isCurrentMonth() ? U.toISODate(today) : U.toISODate(new Date(state.year, state.month, 1)));
     $('#fTime').value = tx ? (tx.time || '') : U.nowHHMM();
-    $('#fNote').value = tx ? tx.note : '';
+    $('#fNote').value = tx ? tx.note : (preset.note || '');
     $('#fDelete').hidden = !tx;
     $('#fErr').textContent = '';
     paintForm();
     dlg.showModal();
-    setTimeout(() => $('#fAmount').focus(), 50);
+    setTimeout(() => { $('#fAmount').focus(); $('#fAmount').select(); }, 50);
   }
 
   function paintForm() {
@@ -1393,6 +1397,11 @@
     'clear-config': () => { if (confirm('ยกเลิกการเชื่อมต่อ Supabase ในเบราว์เซอร์นี้?')) { Cloud.clearConfig(); location.reload(); } },
     'migrate': () => { const n = Cloud.migrateLocalData(); toast(`ย้ายข้อมูล ${n} รายการขึ้นบัญชีแล้ว`); render(); },
     'skip-migrate': () => { Cloud.skipMigration(); render(); },
+    'add-menu-item': (el) => {
+      const cat = S.getCategory(el.dataset.id);
+      if (cat) openDialog(null, { type: catType(cat), categoryId: cat.id, note: el.dataset.name, amount: lastAmount(cat.id, el.dataset.name) });
+    },
+    'goto-menus': () => { location.hash = '#/settings'; setTimeout(() => { const f = $('#menuForm'); if (f) f.scrollIntoView({ block: 'center' }); }, 60); },
     'del-menu': (el) => {
       const { id, name } = el.dataset;
       S.removeMenu(id, name);
@@ -1509,6 +1518,17 @@
   Cloud.init().catch((e) => console.error('Cloud init failed', e)).finally(render);
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    // Pick up a new version without the person having to refresh twice: check when the app comes back
+    // into view, and reload once the new worker takes over (after the entry form is closed).
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    const reloadNow = () => { if (!reloading) { reloading = true; location.reload(); } };
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) return;
+      if (dlg.open) dlg.addEventListener('close', reloadNow, { once: true }); else reloadNow();
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch(() => {});
   }
 })();
