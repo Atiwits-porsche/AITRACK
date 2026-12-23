@@ -485,7 +485,8 @@ code { background: var(--surface-2); padding: 1px 6px; border-radius: 6px; font-
 
 /* ---------- Print ---------- */
 /* Summary period tabs (month / quarter / year) */
-.sub-tabs { display: inline-flex; background: var(--surface-2); border-radius: 12px; padding: 3px; gap: 2px; margin: 4px 0 4px; }
+.sub-tabs { display: inline-flex; background: var(--surface-2); border-radius: 12px; padding: 3px; gap: 2px; margin: 4px 0 4px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.sub-tabs a { white-space: nowrap; }
 .sub-tabs a { padding: 7px 14px; border-radius: 9px; color: var(--text-2); font-weight: 500; text-decoration: none; }
 .sub-tabs a[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 .h1-sub { display: block; font-size: .8rem; font-weight: 500; color: var(--text-2); margin-top: 2px; }
@@ -515,3 +516,36 @@ code { background: var(--surface-2); padding: 1px 6px; border-radius: 6px; font-
   .grid-2 { grid-template-columns: 1fr 1fr; }
   .container { max-width: none; padding: 0; }
 }
+
+/* ---------- Weekly summary ---------- */
+.week-cats { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 10px; scrollbar-width: none; }
+.week-cats::-webkit-scrollbar { display: none; }
+.week-cats .chip { flex: none; white-space: nowrap; }
+.week-cats .chip[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; }
+.week-focus .budget-msg { margin: 6px 0 10px; }
+.small-empty { padding: 16px 0; }
+.nowrap { white-space: nowrap; }
+@media (max-width: 520px) { .sub-tabs a { padding: 7px 10px; font-size: .9rem; } }
+
+/* ---------- Menus with prices ---------- */
+.menus-box { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 14px; background: var(--surface-2); }
+.menus-box[hidden] { display: none; }
+.menus-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.menus-head .link-btn { font-size: .84rem; }
+.menu-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.menu-chips:empty { display: none; }
+.menu-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: .88rem; cursor: pointer; }
+.menu-chip b { font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.menu-chip:hover { border-color: var(--primary); }
+.menu-chip.picked { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; }
+.menu-chip.big { padding: 9px 14px; font-size: .95rem; }
+.menu-chip.edit { padding: 0 0 0 12px; gap: 0; }
+.menu-chip.edit button { background: none; border: 0; padding: 6px 0; font: inherit; color: inherit; display: inline-flex; gap: 6px; cursor: pointer; }
+.menu-chip.edit .menu-del { padding: 6px 10px 6px 8px; color: var(--danger); }
+.menu-add-chip { border-style: dashed; color: var(--primary); cursor: pointer; }
+.menu-add { display: flex; gap: 6px; }
+.menu-add[hidden] { display: none; }
+.menu-add #fMenuName { flex: 1; min-width: 0; }
+.menu-add #fMenuPrice { width: 84px; flex: none; }
+.quick-menus .card-head h2 .small { font-weight: 400; margin-left: 4px; }
+.quick-menus.empty-menus { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; }

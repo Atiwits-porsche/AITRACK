@@ -219,3 +219,34 @@ test('EMOJI_GROUPS has no duplicates and firstGrapheme keeps whole emoji', () =>
   assert.equal(U.firstGrapheme('👨‍👩‍👧 family'), '👨‍👩‍👧');
   assert.equal(U.firstGrapheme('   '), '');
 });
+
+test('weekStart is Monday; weekLabel handles month and year edges', () => {
+  assert.equal(U.weekStart('2026-12-23'), '2026-12-21');
+  assert.equal(U.weekStart('2026-12-21'), '2026-12-21');
+  assert.equal(U.weekStart('2026-12-27'), '2026-12-21');
+  assert.equal(U.weekStart('2027-01-01'), '2026-12-28');
+  assert.equal(U.addDays('2026-12-28', 7), '2027-01-04');
+  assert.match(U.weekLabel('2026-12-21'), /^21–27 /);
+  assert.match(U.weekLabel('2026-12-28'), /^28 .+ – 3 /);
+});
+
+test('weekSeries totals expenses per week, oldest first, with a filter', () => {
+  const list = [
+    { type: 'expense', amount: 50, categoryId: 'food', date: '2026-12-21' },
+    { type: 'expense', amount: 70.5, categoryId: 'food', date: '2026-12-27' },
+    { type: 'expense', amount: 999, categoryId: 'home', date: '2026-12-22' },
+    { type: 'income', amount: 100, categoryId: 'food', date: '2026-12-22' },
+    { type: 'expense', amount: 40, categoryId: 'food', date: '2026-12-20' },
+  ];
+  const w = U.weekSeries(list, '2026-12-21', 2, (t) => t.categoryId === 'food');
+  assert.deepEqual(w.map((x) => [x.start, x.total, x.count, x.days]), [['2026-12-14', 40, 1, 1], ['2026-12-21', 120.5, 2, 2]]);
+  const days = U.byWeekDays(list.filter((t) => t.categoryId === 'food'), '2026-12-21');
+  assert.deepEqual([days[0].total, days[6].total, days.length], [50, 70.5, 7]);
+});
+
+test('weeksOfMonth clips Monday–Sunday weeks to the month', () => {
+  const w = U.weeksOfMonth(2026, 11);
+  assert.deepEqual(w.map((x) => [x.start, x.end, x.days]), [
+    ['2026-12-01', '2026-12-06', 6], ['2026-12-07', '2026-12-13', 7], ['2026-12-14', '2026-12-20', 7],
+    ['2026-12-21', '2026-12-27', 7], ['2026-12-28', '2026-12-31', 4]]);
+});

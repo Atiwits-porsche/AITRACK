@@ -41,6 +41,18 @@
       </label>
       <div class="field-label">หมวดหมู่</div>
       <div id="fCats" class="cat-grid"></div>
+      <div id="fMenus" class="menus-box" hidden>
+        <div class="menus-head">
+          <span class="field-label" id="fMenuTitle">เมนู</span>
+          <button type="button" class="link-btn" id="fMenuEdit" aria-pressed="false">✏️ แก้ไข</button>
+        </div>
+        <div id="fMenuList" class="menu-chips" aria-labelledby="fMenuTitle"></div>
+        <div id="fMenuAdd" class="menu-add" hidden>
+          <input id="fMenuName" maxlength="30" autocomplete="off" placeholder="ชื่อเมนู เช่น กะเพราไก่" aria-label="ชื่อเมนู">
+          <input id="fMenuPrice" inputmode="decimal" autocomplete="off" placeholder="ราคา" aria-label="ราคา">
+          <button type="button" class="btn btn-sm primary" id="fMenuSave">เพิ่ม</button>
+        </div>
+      </div>
       <div class="row2">
         <label class="field"><span class="field-label">วันที่</span><input type="date" id="fDate"></label>
         <label class="field"><span class="field-label">เวลา</span><input type="time" id="fTime"></label>

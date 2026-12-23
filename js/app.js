@@ -12,12 +12,14 @@
     yearView: today.getFullYear(),
     type: 'all',
     q: '',
+    week: U.weekStart(U.toISODate(today)),
+    weekCat: null,
   };
 
   const view = $('#view');
   let pendingRender = false;
   let planDraft = null;
-  const ROUTES = { home: renderHome, categories: renderCategories, summary: renderSummary, quarter: renderQuarter, year: renderYear, insights: renderInsights, plan: renderPlan, settings: renderSettings };
+  const ROUTES = { home: renderHome, categories: renderCategories, summary: renderSummary, week: renderWeek, quarter: renderQuarter, year: renderYear, insights: renderInsights, plan: renderPlan, settings: renderSettings };
   let routeParam = null;
 
   /* ---------- helpers ---------- */
@@ -39,7 +41,7 @@
     if (Cloud.needsLogin) { renderAuth(); hideTip(); return; }
     const r = currentRoute();
     if (r !== 'plan') planDraft = null;
-    const navRoute = { plan: 'categories', quarter: 'summary', year: 'summary' }[r] || r;
+    const navRoute = { plan: 'categories', week: 'summary', quarter: 'summary', year: 'summary' }[r] || r;
     document.querySelectorAll('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === navRoute));
     ROUTES[r]();
     hideTip();
@@ -111,7 +113,7 @@
 
   /** Month / quarter / year switch shown on top of every summary page. */
   function summaryTabs(active) {
-    return `<nav class="sub-tabs no-print" aria-label="ช่วงเวลาที่สรุป">${[['summary', 'รายเดือน'], ['quarter', 'รายไตรมาส'], ['year', 'รายปี']]
+    return `<nav class="sub-tabs no-print" aria-label="ช่วงเวลาที่สรุป">${[['week', 'รายสัปดาห์'], ['summary', 'รายเดือน'], ['quarter', 'รายไตรมาส'], ['year', 'รายปี']]
       .map(([r, l]) => `<a href="#/${r}" data-act="summary-tab" data-route="${r}"${r === active ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
   }
 
@@ -394,6 +396,7 @@
         <h1 class="cat-title"><button type="button" class="tx-icon cat-title-icon" style="--cat:${catColor(cat)}" data-act="pick-icon" data-id="${esc(cat.id)}" aria-label="เปลี่ยนไอคอน ${esc(cat.name)}" title="เปลี่ยนไอคอน">${esc(cat.icon)}</button>${esc(cat.name)}</h1>
         <button class="btn primary" data-act="add-in-cat" data-id="${esc(id)}">+ บันทึก${esc(cat.name)}</button>
       </div>
+      ${type === 'expense' ? quickMenusCard(cat) : ''}
       ${monthSwitcher()}
       <div class="stats four">
         ${stat(verb, U.formatMoney(total), type, deltaText(total, prevTotal, type === 'income'))}
@@ -421,8 +424,49 @@
             [{ label: cat.name, color: catColor(cat) }], { label: `${cat.name}รายวัน`, labelEvery: 5, height: 180, width: Math.min(chartWidth(), 460) })}
         </section>
       </div>
+      ${type === 'expense' ? weeksOfMonthCard(cat, txs) : ''}
       <h2 class="section-title">รายการทั้งหมด (${txs.length})</h2>
       <div class="cat-entries">${txGroupsHTML(txs, { showCat: false })}</div>`}`;
+  }
+
+  /** Category page: menus as one-tap buttons that record the entry right away (now), with undo. */
+  function quickMenusCard(cat) {
+    const menus = S.menusOf(cat.id);
+    const food = isFoodCat(cat);
+    if (!menus.length) {
+      if (!food) return ''; // other categories can still add menus from the entry form
+      return `<div class="card quick-menus empty-menus no-print"><span class="muted small">${food ? '🍽️ เพิ่มเมนูอาหาร/เครื่องดื่มพร้อมราคา แล้วกดครั้งเดียวก็บันทึกได้เลย' : '⚡ เพิ่มรายการที่จ่ายบ่อยพร้อมราคา แล้วกดครั้งเดียวก็บันทึกได้เลย'}</span>
+        <button class="btn btn-sm" data-act="edit-menus" data-id="${esc(cat.id)}">+ เพิ่ม${food ? 'เมนู' : 'รายการ'}</button></div>`;
+    }
+    return `<section class="card quick-menus no-print">
+      <div class="card-head"><h2>${food ? '🍽️ เมนูลัด' : '⚡ รายการลัด'} <span class="muted small">กดเพื่อบันทึกทันที</span></h2>
+        <button class="link-btn" data-act="edit-menus" data-id="${esc(cat.id)}">✏️ เพิ่ม/แก้ไข</button></div>
+      <div class="menu-chips">${menus.map((m) => `<button class="chip menu-chip big" data-act="quick-menu" data-id="${esc(cat.id)}" data-menu="${esc(m.id)}">+ ${menuChipText(m)}</button>`).join('')}</div>
+    </section>`;
+  }
+
+  /** Category page: how much went to this category in each Monday–Sunday week of the month. */
+  function weeksOfMonthCard(cat, txs) {
+    const unit = isFoodCat(cat) ? 'มื้อ' : 'ครั้ง';
+    const todayISO = U.toISODate(today);
+    const weeks = U.weeksOfMonth(state.year, state.month).filter((w) => w.start <= todayISO).map((w) => {
+      const list = txs.filter((x) => x.date >= w.start && x.date <= w.end);
+      return { ...w, total: U.round2(list.reduce((a, x) => a + x.amount, 0)), count: list.length };
+    });
+    const full = weeks.filter((w) => w.days === 7 && w.end < todayISO && w.count);
+    const avg = full.length ? full.reduce((a, w) => a + w.total, 0) / full.length : null;
+    const day = (iso) => Number(iso.slice(8));
+    return `<section class="card">
+      <div class="card-head"><h2>รายสัปดาห์</h2>${avg !== null ? `<span class="muted small">เฉลี่ยสัปดาห์ละ <b>${U.formatMoney(avg, { noDecimals: true })}</b> <span class="small">(สัปดาห์เต็ม)</span></span>` : ''}</div>
+      <div class="table-wrap"><table class="table month-table">
+        <thead><tr><th>สัปดาห์ (จ.–อา.)</th><th class="num">${unit}</th><th class="num">รวม</th><th class="num">เฉลี่ย/${unit}</th></tr></thead>
+        <tbody>${weeks.map((w) => `<tr class="link${w.count ? '' : ' dim'}${todayISO >= w.start && todayISO <= w.end ? ' current' : ''}" data-act="goto-week" data-key="${U.weekStart(w.start)}" data-cat="${esc(cat.id)}" tabindex="0">
+          <td class="nowrap">${day(w.start)}–${day(w.end)} ${esc(U.monthShort(state.month))}${w.days < 7 ? `<span class="muted small cell-sub">${w.days} วันในเดือนนี้</span>` : ''}</td>
+          <td class="num">${w.count || '–'}</td><td class="num">${w.count ? U.formatMoney(w.total, { noDecimals: w.total % 1 === 0 }) : '–'}</td>
+          <td class="num">${w.count ? U.formatMoney(w.total / w.count, { noDecimals: true }) : '–'}</td></tr>`).join('')}</tbody>
+      </table></div>
+      <p class="muted small">แตะแถวเพื่อดูสรุปรายสัปดาห์</p>
+    </section>`;
   }
 
   /* ---------- Monthly plan editor ---------- */
@@ -599,6 +643,129 @@
         ${C.bars(days.map((d, i) => ({ label: String(i + 1), values: [d.expense], tip: `วันที่ ${i + 1}\nรายจ่าย ${U.formatMoney(d.expense)}${d.income ? `\nรายรับ ${U.formatMoney(d.income)}` : ''}` })),
           [{ label: 'รายจ่าย', color: 'var(--c-expense)' }], { label: 'รายจ่ายรายวัน', labelEvery: 5, height: 200, width: chartWidth() })}
       </section>`}`;
+  }
+
+  /* ---------- Weekly summary (Monday–Sunday), with a focus on food ---------- */
+
+  const FOOD_RE = /กิน|อาหาร|ข้าว|มื้อ|food/i;
+  function isFoodCat(cat) { return !!cat && (cat.id === 'food' || FOOD_RE.test(cat.name)); }
+
+  /** The expense category the week page looks into: the one picked, else food. */
+  function weekFocusCat() {
+    const list = S.categories.expense;
+    return list.find((c) => c.id === state.weekCat) || list.find((c) => c.id === 'food') || list.find(isFoodCat) || list[0];
+  }
+
+  /** Monthly plan budget for a category, spread over 7 days of the month the week mostly falls in. */
+  function weeklyBudget(catId, startISO) {
+    const planned = U.planByCategory(S.plan).get(catId);
+    if (!planned || !planned.total) return null;
+    const mid = U.parseISODate(U.addDays(startISO, 3));
+    return { week: U.round2((planned.total * 7) / U.daysInMonth(mid.getFullYear(), mid.getMonth())), month: planned.total };
+  }
+
+  function shiftWeek(n) { state.week = U.addDays(state.week, 7 * n); render(); }
+
+  function renderWeek() {
+    const start = state.week, end = U.addDays(start, 6);
+    const todayISO = U.toISODate(today);
+    const isNow = start === U.weekStart(todayISO);
+    const future = start > todayISO;
+    const elapsed = isNow ? (today.getDay() + 6) % 7 + 1 : future ? 0 : 7;
+    const txs = U.filterByRange(S.transactions, start, end);
+    const t = U.totals(txs);
+    const prevStart = U.addDays(start, -7);
+    // A week in progress is compared with the same days of last week (Mon–today vs Mon–same weekday).
+    const prevTxs = U.filterByRange(S.transactions, prevStart, U.addDays(prevStart, (isNow ? elapsed : 7) - 1));
+    const p = U.totals(prevTxs);
+    const period = isNow ? 'ช่วงเดียวกันสัปดาห์ก่อน' : 'สัปดาห์ก่อน';
+
+    const cat = weekFocusCat();
+    const food = isFoodCat(cat);
+    const unit = food ? 'มื้อ' : 'ครั้ง';
+    const label = cat ? cat.name : 'หมวดนี้';
+    const inCat = (list) => list.filter((x) => x.type === 'expense' && cat && x.categoryId === cat.id);
+    const catTxs = inCat(txs);
+    const catTotal = U.round2(catTxs.reduce((a, x) => a + x.amount, 0));
+    const prevCatTotal = U.round2(inCat(prevTxs).reduce((a, x) => a + x.amount, 0));
+    const hist = U.weekSeries(S.transactions, start, 8, (x) => cat && x.categoryId === cat.id);
+    const histDone = hist.filter((w) => w.count && w.start !== U.weekStart(todayISO));
+    const avgWeek = histDone.length ? histDone.reduce((a, w) => a + w.total, 0) / histDone.length : null;
+    const days = U.byWeekDays(catTxs, start);
+    const buckets = U.byTimeOfDay(catTxs).filter((b) => b.count);
+    const budget = cat ? weeklyBudget(cat.id, start) : null;
+    const st = budget ? planStatus(catTotal, { total: budget.week, budget: budget.week }) : null;
+    const exp = U.byCategory(txs, 'expense');
+    const color = catColor(cat);
+    const dayName = (iso) => U.WEEKDAYS[U.parseISODate(iso).getDay()];
+
+    let hint = '';
+    if (budget && isNow && 7 - elapsed + 1 > 0) {
+      const left = 7 - elapsed + 1;
+      hint = st.left >= 0
+        ? `<p class="budget-msg">💡 เหลือ <b>${U.formatMoney(st.left)}</b> ใช้ได้อีกประมาณ <b>วันละ ${U.formatMoney(st.left / left)}</b> (อีก ${left} วันรวมวันนี้)</p>`
+        : `<p class="budget-msg">⛔ เกินงบ${esc(label)}สัปดาห์นี้แล้ว ${U.formatMoney(-st.left)}</p>`;
+    }
+
+    view.innerHTML = `
+      ${summaryTabs('week')}
+      <div class="page-head">
+        <div class="switcher">
+          <button class="icon-btn" data-act="prev-week" aria-label="สัปดาห์ก่อน">‹</button>
+          <h1>${esc(U.weekLabel(start))}<span class="h1-sub">จันทร์–อาทิตย์</span></h1>
+          <button class="icon-btn" data-act="next-week" aria-label="สัปดาห์ถัดไป">›</button>
+          ${isNow ? '' : '<button class="chip" data-act="this-week">สัปดาห์นี้</button>'}
+        </div>
+        <button class="btn ghost no-print" data-act="print">🖨️ พิมพ์/บันทึก PDF</button>
+      </div>
+      <p class="print-only print-title">สรุปรายสัปดาห์ ${esc(U.weekLabel(start))}</p>
+      <div class="stats four">
+        ${stat(`${esc(cat ? cat.icon : '')} ${esc(label)}สัปดาห์นี้`, U.formatMoney(catTotal), 'expense', deltaText(catTotal, prevCatTotal, false, period))}
+        ${stat(`จำนวน${unit}`, `${catTxs.length} ${unit}`, '', catTxs.length ? `<span class="muted">เฉลี่ย ${U.formatMoney(catTotal / catTxs.length)}/${unit}</span>` : '')}
+        ${stat(`${esc(label)}เฉลี่ย/วัน`, elapsed ? U.formatMoney(catTotal / elapsed) : '—', '', avgWeek === null ? (elapsed ? `<span class="muted">จาก ${elapsed} วัน</span>` : '') : `<span class="muted">ปกติสัปดาห์ละ ${U.formatMoney(avgWeek, { noDecimals: true })}</span>`)}
+        ${stat('รายจ่ายทั้งหมดสัปดาห์นี้', U.formatMoney(t.expense), '', deltaText(t.expense, p.expense, false, period))}
+      </div>
+      ${isNow ? `<p class="muted small span-note">ℹ️ สัปดาห์นี้ยังไม่จบ จึงเทียบ จ.–${esc(dayName(todayISO))} กับช่วงเดียวกันของสัปดาห์ก่อน</p>` : ''}
+      <section class="card week-focus">
+        <div class="card-head"><h2>${esc(cat ? cat.icon : '')} ${esc(label)}รายวัน</h2>
+          <a class="small" href="#/categories/${encodeURIComponent(cat ? cat.id : '')}">ดูทั้งเดือน ›</a></div>
+        ${S.categories.expense.length > 1 ? `<div class="week-cats no-print" role="group" aria-label="เลือกหมวดที่จะดู">${S.categories.expense.map((c) =>
+          `<button class="chip" data-act="week-cat" data-id="${esc(c.id)}" aria-pressed="${c === cat}">${esc(c.icon)} ${esc(c.name)}</button>`).join('')}</div>` : ''}
+        ${budget ? `${meter(st, `${label}สัปดาห์นี้`)}<div class="budget-msg">${st.icon} ใช้ไป ${U.formatMoney(catTotal)} จากงบประมาณสัปดาห์ละ ${U.formatMoney(budget.week)} <span class="muted small">(งบเดือน ${U.formatMoney(budget.month, { noDecimals: true })})</span>${hint ? '' : ` · ${st.msg}`}</div>${hint}` : ''}
+        ${!catTxs.length ? `<div class="empty small-empty"><p>ยังไม่มีรายการ${esc(label)}ในสัปดาห์นี้</p>${cat ? `<button class="btn primary" data-act="add-in-cat" data-id="${esc(cat.id)}">+ บันทึก${esc(label)}</button>` : ''}</div>` : `
+        <div class="grid-2 flat">
+          <div>${C.bars(days.map((d) => ({ label: dayName(d.date), values: [d.total], tip: `${U.dayLabel(d.date)}\n${d.count} ${unit} · ${U.formatMoney(d.total)}` })),
+            [{ label, color }], { label: `${label}รายวันของสัปดาห์`, height: 190, width: Math.min(chartWidth(), 460) })}</div>
+          <table class="table">
+            <thead><tr><th>${food ? 'มื้อ' : 'ช่วงเวลา'}</th><th class="num">${unit}</th><th class="num">รวม</th><th class="num">เฉลี่ย/${unit}</th></tr></thead>
+            <tbody>${buckets.map((b) => `<tr><td>${esc(food && b.meal ? b.meal : b.label)} <span class="muted small">${esc(b.range)}</span>
+                <div class="pct-bar"><span style="width:${catTotal ? (b.total / catTotal) * 100 : 0}%;background:${color}"></span></div></td>
+              <td class="num">${b.count}</td><td class="num">${U.formatMoney(b.total, { noDecimals: b.total % 1 === 0 })}</td><td class="num">${U.formatMoney(b.total / b.count, { noDecimals: true })}</td></tr>`).join('')}</tbody>
+            <tfoot><tr><td>รวม</td><td class="num">${catTxs.length}</td><td class="num">${U.formatMoney(catTotal, { noDecimals: catTotal % 1 === 0 })}</td><td class="num">${U.formatMoney(catTotal / catTxs.length, { noDecimals: true })}</td></tr></tfoot>
+          </table>
+        </div>`}
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>${esc(label)}ย้อนหลัง 8 สัปดาห์</h2>${avgWeek !== null ? `<span class="muted small">เฉลี่ยสัปดาห์ละ <b>${U.formatMoney(avgWeek, { noDecimals: true })}</b></span>` : ''}</div>
+        ${C.bars(hist.map((w) => ({ label: `${Number(w.start.slice(8))}/${Number(w.start.slice(5, 7))}`, values: [w.total], key: 'w:' + w.start,
+          tip: `${U.weekLabel(w.start)}\n${label} ${U.formatMoney(w.total)}\n${w.count} ${unit}\n(แตะเพื่อดูสัปดาห์นี้)` })),
+          [{ label, color }], { label: `${label}ต่อสัปดาห์ ย้อนหลัง 8 สัปดาห์`, height: 190, width: chartWidth(), labelEvery: chartWidth() < 480 ? 2 : 1 })}
+        <div class="table-wrap"><table class="table month-table">
+          <thead><tr><th>สัปดาห์</th><th class="num">รวม</th><th class="num">${unit}</th><th class="num">เฉลี่ย/${unit}</th><th class="num">เทียบสัปดาห์ก่อน</th></tr></thead>
+          <tbody>${hist.map((w, i) => `<tr class="link${w.start === start ? ' current' : ''}${w.count ? '' : ' dim'}" data-act="goto-week" data-key="${w.start}" tabindex="0">
+            <td class="nowrap">${esc(U.weekLabel(w.start, true))}${w.start === U.weekStart(todayISO) ? '<span class="muted small cell-sub">ยังไม่จบ</span>' : ''}</td>
+            <td class="num">${w.count ? U.formatMoney(w.total, { noDecimals: true }) : '–'}</td>
+            <td class="num">${w.count || '–'}</td>
+            <td class="num">${w.count ? U.formatMoney(w.total / w.count, { noDecimals: true }) : '–'}</td>
+            <td class="num">${i && (w.count || hist[i - 1].count) ? changeCell(w.total, hist[i - 1].total, false) : '<span class="muted">–</span>'}</td></tr>`).reverse().join('')}</tbody>
+        </table></div>
+      </section>
+      <section class="card">
+        <h2>รายจ่ายสัปดาห์นี้ตามหมวดหมู่</h2>
+        ${categoryTable(exp, t.expense, 'expense')}
+      </section>
+      ${catTxs.length ? `<h2 class="section-title">${food ? 'มื้ออาหาร' : 'รายการ' + esc(label)}สัปดาห์นี้ (${catTxs.length})</h2>
+      <div class="cat-entries">${txGroupsHTML(catTxs, { showCat: false })}</div>` : ''}`;
   }
 
   /* ---------- Yearly summary ---------- */
@@ -1189,14 +1356,17 @@
     formType = tx ? tx.type : (preset.type || (state.type === 'income' ? 'income' : 'expense'));
     formCat = tx ? tx.categoryId : (preset.categoryId || null);
     $('#txTitle').textContent = tx ? 'แก้ไขรายการ' : 'บันทึกรายการใหม่';
-    $('#fAmount').value = tx ? String(tx.amount) : '';
+    $('#fAmount').value = tx ? String(tx.amount) : (preset.amount ? String(preset.amount) : '');
     $('#fDate').value = tx ? tx.date : (isCurrentMonth() ? U.toISODate(today) : U.toISODate(new Date(state.year, state.month, 1)));
     $('#fTime').value = tx ? (tx.time || '') : U.nowHHMM();
-    $('#fNote').value = tx ? tx.note : '';
+    $('#fNote').value = tx ? tx.note : (preset.note || '');
     $('#fDelete').hidden = !tx;
     $('#fErr').textContent = '';
+    menuEdit = !!preset.editMenus;
+    $('#fMenuAdd').hidden = true;
     paintForm();
     dlg.showModal();
+    if (preset.editMenus) { $('#fMenus').scrollIntoView({ block: 'center' }); return; }
     setTimeout(() => $('#fAmount').focus(), 50);
   }
 
@@ -1207,12 +1377,66 @@
     if (!cats.some((c) => c.id === formCat)) formCat = cats[0].id;
     $('#fCats').innerHTML = cats.map((c) => `<button type="button" class="cat-chip" data-cat="${esc(c.id)}" aria-pressed="${c.id === formCat}">
       <span class="cat-chip-icon">${esc(c.icon)}</span><span>${esc(c.name)}</span></button>`).join('');
+    paintMenus();
     paintNoteChips();
   }
 
-  function isFoodCategory(id) {
-    const c = S.getCategory(id);
-    return !!c && (c.id === 'food' || /กิน|อาหาร/.test(c.name));
+  function isFoodCategory(id) { return isFoodCat(S.getCategory(id)); }
+
+  /* Menus with prices: tap to fill the amount and note; add, re-price or remove them right here. */
+  let menuEdit = false;
+  function menuChipText(m) { return `${esc(m.name)}${m.price ? ` <b>${U.formatMoney(m.price, { noDecimals: m.price % 1 === 0 })}</b>` : ''}`; }
+
+  function paintMenus() {
+    const box = $('#fMenus');
+    box.hidden = formType !== 'expense';
+    if (box.hidden) return;
+    const cat = S.getCategory(formCat);
+    const menus = S.menusOf(formCat);
+    const food = isFoodCat(cat);
+    $('#fMenuTitle').textContent = food ? 'เมนูอาหาร / เครื่องดื่ม' : `รายการประจำของ${cat ? cat.name : 'หมวดนี้'}`;
+    $('#fMenuEdit').hidden = !menus.length;
+    $('#fMenuEdit').setAttribute('aria-pressed', String(menuEdit));
+    $('#fMenuEdit').textContent = menuEdit ? '✓ เสร็จ' : '✏️ แก้ไข';
+    box.classList.toggle('editing', menuEdit);
+    const note = $('#fNote').value.trim();
+    $('#fMenuList').innerHTML = menus.map((m) => menuEdit
+      ? `<span class="chip menu-chip edit"><button type="button" data-menu-load="${esc(m.id)}" aria-label="แก้ราคา ${esc(m.name)}">${menuChipText(m)}</button><button type="button" class="menu-del" data-menu-del="${esc(m.id)}" aria-label="ลบเมนู ${esc(m.name)}">✕</button></span>`
+      : `<button type="button" class="chip menu-chip${m.name === note ? ' picked' : ''}" data-menu="${esc(m.id)}">${menuChipText(m)}</button>`).join('')
+      + (menuEdit ? '' : `<button type="button" class="chip menu-add-chip" data-menu-new>${menus.length ? '+ เพิ่ม' : food ? '+ เพิ่มเมนูอาหาร/เครื่องดื่ม พร้อมราคา' : '+ เพิ่มรายการพร้อมราคา'}</button>`);
+    if (menuEdit && $('#fMenuAdd').hidden) openMenuAdd();
+    if (!menuEdit && !menus.length) $('#fMenuAdd').hidden = true;
+  }
+
+  /** Open the add box, filled from what was typed in the form (so "save this as a menu" is one tap). */
+  function openMenuAdd(m) {
+    const amt = U.parseAmount($('#fAmount').value);
+    $('#fMenuName').value = m ? m.name : (menuEdit ? '' : $('#fNote').value.trim());
+    $('#fMenuPrice').value = m ? (m.price || '') : (menuEdit ? '' : (amt || ''));
+    $('#fMenuSave').textContent = m ? 'บันทึกราคา' : 'เพิ่ม';
+    $('#fMenuAdd').hidden = false;
+    setTimeout(() => (m ? $('#fMenuPrice') : $('#fMenuName')).focus(), 30);
+  }
+
+  function saveMenuFromBox() {
+    const name = $('#fMenuName').value.trim();
+    const raw = $('#fMenuPrice').value.trim();
+    const price = raw ? U.parseAmount(raw) : 0;
+    if (!name) { $('#fMenuName').focus(); return; }
+    if (raw && !price) { $('#fErr').textContent = 'ราคาเมนูต้องเป็นตัวเลขที่มากกว่า 0'; $('#fMenuPrice').focus(); return; }
+    const m = S.saveMenu(formCat, name, price);
+    if (!m) { $('#fErr').textContent = 'เพิ่มเมนูได้สูงสุด 40 รายการต่อหมวด'; return; }
+    pendingRender = true; // the page behind shows menus too; redraw it when the form closes
+    $('#fErr').textContent = '';
+    $('#fMenuName').value = ''; $('#fMenuPrice').value = ''; $('#fMenuSave').textContent = 'เพิ่ม';
+    if (!menuEdit) {
+      // Adding from the form: use it for this entry straight away.
+      $('#fMenuAdd').hidden = true;
+      $('#fNote').value = m.name;
+      if (m.price) $('#fAmount').value = String(m.price);
+    }
+    paintMenus(); paintNoteChips();
+    if (menuEdit) $('#fMenuName').focus(); // ready for the next one
   }
 
   /** One-tap notes: meals for food, plus notes used recently in this category. */
@@ -1224,7 +1448,7 @@
       const b = U.timeBucket($('#fTime').value);
       if (b && !editing) suggested = b.meal;
     }
-    const seen = new Set(chips);
+    const seen = new Set([...chips, ...S.menusOf(formCat).map((m) => m.name)]);
     let recent = 0;
     const history = S.transactions.filter((t) => t.categoryId === formCat && t.note)
       .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
@@ -1239,10 +1463,34 @@
     const t = e.target.closest('[data-ftype]');
     if (t) { formType = t.dataset.ftype; paintForm(); return; }
     const c = e.target.closest('[data-cat]');
-    if (c) { formCat = c.dataset.cat; form.querySelectorAll('[data-cat]').forEach((b) => b.setAttribute('aria-pressed', String(b === c))); paintNoteChips(); return; }
+    if (c) { formCat = c.dataset.cat; menuEdit = false; $('#fMenuAdd').hidden = true; form.querySelectorAll('[data-cat]').forEach((b) => b.setAttribute('aria-pressed', String(b === c))); paintMenus(); paintNoteChips(); return; }
+    const mn = e.target.closest('[data-menu]');
+    if (mn) {
+      const m = S.menusOf(formCat).find((x) => x.id === mn.dataset.menu);
+      if (!m) return;
+      $('#fNote').value = m.name;
+      if (m.price) $('#fAmount').value = String(m.price);
+      $('#fErr').textContent = '';
+      paintMenus();
+      if (!m.price) $('#fAmount').focus();
+      return;
+    }
+    if (e.target.closest('[data-menu-new]')) { $('#fMenuAdd').hidden ? openMenuAdd() : ($('#fMenuAdd').hidden = true); return; }
+    if (e.target.closest('#fMenuEdit')) { menuEdit = !menuEdit; $('#fMenuAdd').hidden = true; paintMenus(); return; }
+    if (e.target.closest('#fMenuSave')) { saveMenuFromBox(); return; }
+    const ld = e.target.closest('[data-menu-load]');
+    if (ld) { openMenuAdd(S.menusOf(formCat).find((x) => x.id === ld.dataset.menuLoad)); return; }
+    const del = e.target.closest('[data-menu-del]');
+    if (del) {
+      const m = S.menusOf(formCat).find((x) => x.id === del.dataset.menuDel);
+      if (m && confirm(`ลบเมนู "${m.name}"?\nรายการที่บันทึกไปแล้วจะไม่ถูกลบ`)) { S.removeMenu(formCat, m.id); pendingRender = true; if (!S.menusOf(formCat).length) menuEdit = false; paintMenus(); paintNoteChips(); }
+      return;
+    }
     const n = e.target.closest('[data-note]');
-    if (n) { $('#fNote').value = n.dataset.note; form.querySelectorAll('[data-note]').forEach((b) => b.classList.toggle('picked', b === n)); }
+    if (n) { $('#fNote').value = n.dataset.note; form.querySelectorAll('[data-note]').forEach((b) => b.classList.toggle('picked', b === n)); paintMenus(); }
   });
+  // Enter in the menu box adds the menu instead of saving the whole entry.
+  ['#fMenuName', '#fMenuPrice'].forEach((sel) => $(sel).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveMenuFromBox(); } }));
   $('#fTime').addEventListener('change', paintNoteChips);
 
   form.addEventListener('submit', (e) => {
@@ -1300,13 +1548,28 @@
     'goto-month': (el) => { state.year = el.dataset.year ? Number(el.dataset.year) : state.yearView; state.month = Number(el.dataset.key); location.hash = '#/summary'; },
     'goto-quarter': (el) => { state.year = Number(el.dataset.year); state.month = Number(el.dataset.key) * 3; if (currentRoute() === 'quarter') render(); else location.hash = '#/quarter'; },
     'goto-cat': (el) => { location.hash = '#/categories/' + encodeURIComponent(el.dataset.id); },
+    'prev-week': () => shiftWeek(-1),
+    'next-week': () => shiftWeek(1),
+    'this-week': () => { state.week = U.weekStart(U.toISODate(today)); render(); },
+    'goto-week': (el) => {
+      state.week = el.dataset.key;
+      if (el.dataset.cat) state.weekCat = el.dataset.cat;
+      if (currentRoute() === 'week') render(); else location.hash = '#/week';
+    },
+    'week-cat': (el) => { state.weekCat = el.dataset.id; render(); },
     'prev-quarter': () => shiftMonth(-3),
     'next-quarter': () => shiftMonth(3),
     'this-quarter': () => { state.year = today.getFullYear(); state.month = today.getMonth(); render(); },
     'summary-tab': (el) => {
       // Keep looking at the same period when switching month / quarter / year.
-      if (currentRoute() === 'year') state.year = state.yearView;
-      if (el.dataset.route === 'year') state.yearView = state.year;
+      const from = currentRoute(), to = el.dataset.route;
+      if (from === 'year') state.year = state.yearView;
+      if (from === 'week') { const mid = U.parseISODate(U.addDays(state.week, 3)); state.year = mid.getFullYear(); state.month = mid.getMonth(); }
+      if (to === 'year') state.yearView = state.year;
+      if (to === 'week' && from !== 'week') {
+        // Open the week of today when looking at this month, else the first week of the month in view.
+        state.week = U.weekStart(isCurrentMonth() ? U.toISODate(today) : U.toISODate(new Date(state.year, state.month, 1)));
+      }
       location.hash = '#/' + el.dataset.route;
     },
     'print': () => window.print(),
@@ -1321,6 +1584,19 @@
       toast(`ลบข้อมูลตัวอย่าง ${removed.transactions.length.toLocaleString('th-TH')} รายการแล้ว`, 'เลิกทำ', () => { S.restoreSample(removed); render(); });
     },
     'reset': () => { if (confirm('ลบข้อมูลทั้งหมดรวมถึงหมวดหมู่ที่ตั้งไว้? การกระทำนี้ย้อนกลับไม่ได้')) { S.reset(); toast('ลบข้อมูลทั้งหมดแล้ว'); render(); } },
+    'edit-menus': (el) => { const cat = S.getCategory(el.dataset.id); if (cat) openDialog(null, { type: 'expense', categoryId: cat.id, editMenus: true }); },
+    'quick-menu': (el) => {
+      const cat = S.getCategory(el.dataset.id);
+      const m = S.menusOf(el.dataset.id).find((x) => x.id === el.dataset.menu);
+      if (!cat || !m) return;
+      // No price saved: open the form with the name filled so only the amount is left to type.
+      if (!m.price) return openDialog(null, { type: 'expense', categoryId: cat.id, note: m.name });
+      const now = new Date();
+      const tx = S.addTransaction({ type: 'expense', amount: m.price, categoryId: cat.id, date: U.toISODate(now), time: U.nowHHMM(now), note: m.name });
+      state.year = now.getFullYear(); state.month = now.getMonth();
+      render();
+      toast(`บันทึก ${m.name} ${U.formatMoney(m.price, { noDecimals: m.price % 1 === 0 })} แล้ว (วันนี้ ${tx.time})`, 'เลิกทำ', () => { S.deleteTransaction(tx.id); render(); });
+    },
     'add-in-cat': (el) => { const cat = S.getCategory(el.dataset.id); if (cat) openDialog(null, { type: catType(cat), categoryId: cat.id }); },
     'plan-record': (el) => {
       const item = S.plan.find((i) => i.id === el.dataset.id);
@@ -1409,6 +1685,7 @@
   view.addEventListener('click', (e) => {
     const slot = e.target.closest('.hit-slot[data-key]');
     if (!slot) return;
+    if (slot.dataset.key.startsWith('w:')) { state.week = slot.dataset.key.slice(2); render(); return; }
     const [y, m] = slot.dataset.key.split('-');
     if (m !== undefined) { state.year = Number(y); state.month = Number(m); location.hash = '#/summary'; } else if (currentRoute() === 'year') actions['goto-month'](slot);
   });
@@ -1419,6 +1696,7 @@
     if (dlg.open || e.target.matches('input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === 'n' || e.key === '+') { e.preventDefault(); openDialog(); }
     const step = { home: 1, summary: 1, categories: 1, insights: 1, quarter: 3 }[currentRoute()];
+    if (currentRoute() === 'week' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) shiftWeek(e.key === 'ArrowLeft' ? -1 : 1);
     if (step) {
       if (e.key === 'ArrowLeft') shiftMonth(-step);
       if (e.key === 'ArrowRight') shiftMonth(step);
