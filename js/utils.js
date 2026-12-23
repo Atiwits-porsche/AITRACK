@@ -391,6 +391,71 @@
     return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
+  /* ---------- Weeks (Monday–Sunday) ---------- */
+
+  function addDays(iso, n) {
+    const d = parseISODate(iso);
+    d.setDate(d.getDate() + n);
+    return toISODate(d);
+  }
+
+  /** Monday of the week that contains the given ISO date. */
+  function weekStart(iso) {
+    const d = parseISODate(iso);
+    return addDays(iso, -((d.getDay() + 6) % 7));
+  }
+
+  function filterByRange(txs, fromISO, toISO) {
+    return txs.filter((t) => t.date >= fromISO && t.date <= toISO);
+  }
+
+  /** "21–27 ธ.ค. 2569", or "29 ธ.ค. 2569 – 4 ม.ค. 2570" across months. */
+  function weekLabel(startISO, short) {
+    const a = parseISODate(startISO), b = parseISODate(addDays(startISO, 6));
+    const mon = (d) => d.toLocaleDateString(LOCALE, { month: 'short' });
+    const yr = (d) => (short ? '' : ' ' + d.toLocaleDateString(LOCALE, { year: 'numeric' }).replace(/[^\d]/g, ''));
+    if (a.getMonth() === b.getMonth()) return `${a.getDate()}–${b.getDate()} ${mon(b)}${yr(b)}`;
+    if (a.getFullYear() === b.getFullYear()) return `${a.getDate()} ${mon(a)} – ${b.getDate()} ${mon(b)}${yr(b)}`;
+    return `${a.getDate()} ${mon(a)}${yr(a)} – ${b.getDate()} ${mon(b)}${yr(b)}`;
+  }
+
+  /**
+   * The n weeks ending with the week starting endStartISO, oldest first:
+   * [{start, end, total, count, days}] for expenses that pass `keep` (days = days with spending).
+   */
+  function weekSeries(txs, endStartISO, n, keep) {
+    const out = [];
+    for (let i = n - 1; i >= 0; i--) {
+      const start = addDays(endStartISO, -7 * i), end = addDays(start, 6);
+      const list = txs.filter((t) => t.type === 'expense' && t.date >= start && t.date <= end && (!keep || keep(t)));
+      out.push({ start, end, total: round2(list.reduce((a, t) => a + t.amount, 0)), count: list.length, days: new Set(list.map((t) => t.date)).size });
+    }
+    return out;
+  }
+
+  /** Monday–Sunday weeks touching a month, clipped to it: [{start, end, days}] (days = length after clipping). */
+  function weeksOfMonth(year, month) {
+    const first = toISODate(new Date(year, month, 1)), last = toISODate(new Date(year, month + 1, 0));
+    const out = [];
+    for (let s = weekStart(first); s <= last; s = addDays(s, 7)) {
+      const start = s < first ? first : s, e = addDays(s, 6), end = e > last ? last : e;
+      out.push({ start, end, days: Number(end.slice(8)) - Number(start.slice(8)) + 1 });
+    }
+    return out;
+  }
+
+  /** Expenses per day of a Monday-start week: 7 × {date, total, count}. */
+  function byWeekDays(txs, startISO) {
+    const rows = Array.from({ length: 7 }, (_, i) => ({ date: addDays(startISO, i), total: 0, count: 0 }));
+    for (const t of txs) {
+      if (t.type !== 'expense') continue;
+      const r = rows.find((x) => x.date === t.date);
+      if (r) { r.total += t.amount; r.count++; }
+    }
+    for (const r of rows) r.total = round2(r.total);
+    return rows;
+  }
+
   /** Emoji offered in the category icon picker, grouped so a phone user never has to switch keyboards. */
   const EMOJI_GROUPS = [
     { name: 'อาหาร/เครื่องดื่ม', list: ['🍜', '🍚', '🍛', '🍲', '🌶️', '🥘', '🍱', '🍣', '🍤', '🍗', '🥩', '🍖', '🍔', '🍟', '🍕', '🌭', '🥪', '🥗', '🍳', '🥟', '🍞', '🥐', '🍰', '🧁', '🍩', '🍪', '🍫', '🍦', '🍧', '🍿', '🍎', '🍉', '🍌', '🥭', '☕', '🧋', '🍵', '🥤', '🧃', '🥛', '🍺', '🍷', '🥂'] },
@@ -453,6 +518,7 @@
     quarterOf, filterByQuarter, cutQuarter, quarterLabel, quarterMonths, shiftQuarter, byQuarter,
     monthSeries, isPlanTx, WEEKDAYS, byWeekday, frequentNotes, categoryVsAverage, projectMonth, noSpendDays,
     EMOJI_GROUPS, suggestIcon, firstGrapheme,
+    addDays, weekStart, filterByRange, weekLabel, weekSeries, weeksOfMonth, byWeekDays,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

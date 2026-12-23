@@ -159,6 +159,29 @@ async function addTx(p, amount, note, income) {
   assert.equal(await A.p.evaluate(() => AIStore.categories.income.find((c) => c.name === 'ขายของออนไลน์').icon), '📦', 'picked icon for new category');
   console.log('5a ok: icon picker');
 
+  // 5e) menus with prices: add in the form, sync to B, one-tap record from the category page
+  await A.p.goto(BASE + '#/categories/food');
+  await A.p.click('[data-act=edit-menus]');
+  await A.p.fill('#fMenuName', 'กะเพราไก่'); await A.p.fill('#fMenuPrice', '60'); await A.p.press('#fMenuPrice', 'Enter');
+  await A.p.fill('#fMenuName', 'ชาเย็น'); await A.p.fill('#fMenuPrice', '35'); await A.p.click('#fMenuSave');
+  await A.p.click('#fCancel'); await wait(800);
+  assert.equal(await B.p.evaluate(() => AIStore.menusOf('food').map((m) => `${m.name}:${m.price}`).join()), 'กะเพราไก่:60,ชาเย็น:35', 'B got menus');
+  const n0 = await txCount(B.p);
+  await A.p.click('[data-act=quick-menu]:has-text("ชาเย็น")'); await wait(800);
+  assert.equal(await txCount(B.p), n0 + 1, 'one-tap entry synced');
+  assert.equal(await B.p.evaluate(() => AIStore.transactions.find((t) => t.note === 'ชาเย็น').amount), 35);
+  await A.p.click('.toast button'); await wait(800);
+  assert.equal(await txCount(B.p), n0, 'undo synced');
+  await A.p.click('[data-act=add-in-cat]'); await A.p.click('#fMenuList [data-menu]:has-text("กะเพรา")');
+  assert.deepEqual([await A.p.inputValue('#fAmount'), await A.p.inputValue('#fNote')], ['60', 'กะเพราไก่'], 'menu fills form');
+  await A.p.click('#fMenuEdit');
+  await A.p.click('.menu-chip.edit:has-text("ชาเย็น") [data-menu-del]');
+  await A.p.click('#fCancel'); await wait(800);
+  assert.equal(await B.p.evaluate(() => AIStore.menusOf('food').map((m) => m.name).join()), 'กะเพราไก่', 'B got menu delete');
+  await A.p.goto(BASE + '#/week');
+  assert((await A.p.textContent('.stats')).includes('ค่ากินสัปดาห์นี้'), 'week page shows food');
+  console.log('5e ok: menus + week page');
+
   // 5b) monthly plan + time of day sync
   await A.p.evaluate(() => AIStore.setPlan([
     { id: 'p1', kind: 'income', categoryId: 'salary', amount: 20000, label: 'เงินเดือน' },

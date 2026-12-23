@@ -72,13 +72,27 @@
     };
   }
 
+  // Menus with a price per category (one-tap buttons), kept on the category so they sync with it.
+  const MENU_MAX = 40;
+  function normMenus(list) {
+    const out = [];
+    for (const m of Array.isArray(list) ? list : []) {
+      if (!m || typeof m !== 'object') continue;
+      const name = String(m.name || '').trim().slice(0, 30);
+      const price = Math.max(0, Math.round((Number(m.price) || 0) * 100) / 100);
+      if (name && !out.some((x) => x.name === name) && out.length < MENU_MAX) out.push({ id: String(m.id || U.uid()), name, price });
+    }
+    return out;
+  }
+  function withMenus(c) { return Array.isArray(c.menus) ? { ...c, menus: normMenus(c.menus) } : c; }
+
   function normCategories(c) {
     const base = DEFAULT_CATEGORIES;
     const ok = (list) => Array.isArray(list) && list.length && list.every((x) => x && x.id && x.name);
     const rename = (x) => (RENAMED_DEFAULTS[x.id] && x.name === RENAMED_DEFAULTS[x.id][0] ? { ...x, name: RENAMED_DEFAULTS[x.id][1] } : x);
     return {
-      expense: ok(c && c.expense) ? c.expense.map(rename) : clone(base.expense),
-      income: ok(c && c.income) ? c.income : clone(base.income),
+      expense: (ok(c && c.expense) ? c.expense.map(rename) : clone(base.expense)).map(withMenus),
+      income: (ok(c && c.income) ? c.income : clone(base.income)).map(withMenus),
     };
   }
 
@@ -186,6 +200,40 @@
       }
       save(); settingsChanged();
       return true;
+    },
+    menusOf(id) { const c = Store.getCategory(id); return (c && c.menus) || []; },
+    /** Add a menu, or update the price of the one with the same name. Returns the menu, or null when full/invalid. */
+    saveMenu(catId, name, price) {
+      const c = Store.getCategory(catId);
+      const n = String(name || '').trim().slice(0, 30);
+      if (!c || !n) return null;
+      const p = Math.max(0, Math.round((Number(price) || 0) * 100) / 100);
+      const list = c.menus || [];
+      let m = list.find((x) => x.name === n);
+      if (m) m.price = p;
+      else {
+        if (list.length >= MENU_MAX) return null;
+        m = { id: U.uid(), name: n, price: p };
+        c.menus = [...list, m];
+      }
+      save(); settingsChanged();
+      return m;
+    },
+    removeMenu(catId, menuId) {
+      const c = Store.getCategory(catId);
+      if (!c || !c.menus) return null;
+      const i = c.menus.findIndex((m) => m.id === menuId);
+      if (i < 0) return null;
+      const [m] = c.menus.splice(i, 1);
+      save(); settingsChanged();
+      return { menu: m, index: i };
+    },
+    restoreMenu(catId, menu, index) {
+      const c = Store.getCategory(catId);
+      if (!c || (c.menus || []).some((m) => m.name === menu.name)) return;
+      c.menus = [...(c.menus || [])];
+      c.menus.splice(Math.min(index, c.menus.length), 0, menu);
+      save(); settingsChanged();
     },
     usageCount(id) { return data.transactions.filter((t) => t.categoryId === id).length; },
 
