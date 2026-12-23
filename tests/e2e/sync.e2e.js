@@ -135,11 +135,29 @@ async function addTx(p, amount, note, income) {
   // 5) settings sync (budget + new category)
   await A.p.goto(BASE + '#/settings');
   await A.p.fill('#budgetInput', '20000'); await A.p.click('#budgetForm button');
-  await A.p.fill('.add-cat[data-type=expense] [name=name]', 'สัตว์เลี้ยง'); await A.p.click('.add-cat[data-type=expense] button');
+  await A.p.fill('.add-cat[data-type=expense] [name=name]', 'สัตว์เลี้ยง');
+  assert.equal(await A.p.textContent('.add-cat[data-type=expense] .cat-icon-btn'), '🐾', 'icon guessed from name');
+  await A.p.click('.add-cat[data-type=expense] button:not(.cat-icon-btn)');
   await wait(800);
-  const bs = await B.p.evaluate(() => [AIStore.settings.budget, AIStore.categories.expense.map((c) => c.name).includes('สัตว์เลี้ยง')]);
-  assert.deepEqual(bs, [20000, true], 'B got settings');
+  const bs = await B.p.evaluate(() => [AIStore.settings.budget, AIStore.categories.expense.find((c) => c.name === 'สัตว์เลี้ยง')?.icon]);
+  assert.deepEqual(bs, [20000, '🐾'], 'B got settings');
   console.log('5 ok: settings sync');
+
+  // 5a) icon picker: change an icon from the grid and by typing one, and pick one for a new category
+  await A.p.locator('.cat-list li', { has: A.p.locator('[value="สัตว์เลี้ยง"]') }).locator('.cat-icon-btn').click();
+  await A.p.waitForSelector('#iconDialog[open]');
+  assert.equal(await A.p.textContent('#iconDialog [aria-pressed=true]'), '🐾', 'current icon is marked');
+  await A.p.click('#iconDialog [data-emoji="🐱"]'); await wait(800);
+  assert.equal(await A.p.isVisible('#iconDialog'), false, 'picker closes');
+  assert.equal(await B.p.evaluate(() => AIStore.categories.expense.find((c) => c.name === 'สัตว์เลี้ยง').icon), '🐱', 'B got picked icon');
+  await A.p.locator('.cat-list li', { has: A.p.locator('[value="สัตว์เลี้ยง"]') }).locator('.cat-icon-btn').click();
+  await A.p.fill('#iconCustom', '🦜 นก'); await A.p.click('#iconForm button[type=submit]');
+  assert.equal(await A.p.evaluate(() => AIStore.categories.expense.find((c) => c.name === 'สัตว์เลี้ยง').icon), '🦜', 'typed emoji');
+  await A.p.fill('.add-cat[data-type=income] [name=name]', 'ขายของออนไลน์');
+  await A.p.click('.add-cat[data-type=income] .cat-icon-btn'); await A.p.click('#iconDialog [data-emoji="📦"]');
+  await A.p.click('.add-cat[data-type=income] button:not(.cat-icon-btn)');
+  assert.equal(await A.p.evaluate(() => AIStore.categories.income.find((c) => c.name === 'ขายของออนไลน์').icon), '📦', 'picked icon for new category');
+  console.log('5a ok: icon picker');
 
   // 5b) monthly plan + time of day sync
   await A.p.evaluate(() => AIStore.setPlan([
