@@ -391,6 +391,60 @@
     return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
+  /** Emoji offered in the category icon picker, grouped so a phone user never has to switch keyboards. */
+  const EMOJI_GROUPS = [
+    { name: 'อาหาร/เครื่องดื่ม', list: ['🍜', '🍚', '🍛', '🍲', '🌶️', '🥘', '🍱', '🍣', '🍤', '🍗', '🥩', '🍖', '🍔', '🍟', '🍕', '🌭', '🥪', '🥗', '🍳', '🥟', '🍞', '🥐', '🍰', '🧁', '🍩', '🍪', '🍫', '🍦', '🍧', '🍿', '🍎', '🍉', '🍌', '🥭', '☕', '🧋', '🍵', '🥤', '🧃', '🥛', '🍺', '🍷', '🥂'] },
+    { name: 'เดินทาง', list: ['🚗', '🚕', '🚙', '🏍️', '🛵', '🚲', '🚌', '🚐', '🚇', '🚆', '🚝', '⛴️', '✈️', '⛽', '🅿️', '🛣️', '🔧', '🧳', '🗺️', '🎫'] },
+    { name: 'บ้าน/ค่าบิล', list: ['🏠', '🏢', '🏡', '🔑', '🛏️', '🛋️', '💡', '🔌', '💧', '🔥', '📶', '📱', '📺', '🧺', '🧹', '🧽', '🧻', '🧴', '🪴', '🛠️', '🗑️'] },
+    { name: 'ช้อปปิ้ง', list: ['🛍️', '🛒', '👕', '👗', '👖', '👟', '👠', '👜', '🎒', '👓', '⌚', '💍', '💄', '💅', '🎀', '🧸', '📦', '🏪'] },
+    { name: 'สุขภาพ/ดูแลตัวเอง', list: ['💊', '🏥', '🩺', '🦷', '💉', '🩹', '😷', '🏋️', '🧘', '🏃', '🚴', '🏊', '💆', '💇', '🧖', '🛁'] },
+    { name: 'บันเทิง/ท่องเที่ยว', list: ['🎬', '🎮', '🎵', '🎤', '🎧', '🎸', '🎟️', '🎳', '🎨', '📷', '📚', '🎉', '🍻', '🏖️', '⛺', '🏔️', '🎡', '⚽', '🏸', '🎲'] },
+    { name: 'ครอบครัว/สังคม', list: ['👶', '🍼', '🧒', '👪', '❤️', '💝', '🎁', '🧧', '💐', '🙏', '🛕', '🎓', '✏️', '🐶', '🐱', '🐾', '🐟', '🌱'] },
+    { name: 'การเงิน/งาน', list: ['💰', '💵', '💸', '🪙', '💳', '🏦', '🐷', '📈', '📉', '📊', '💹', '💼', '🤝', '🏆', '⭐', '🧾', '📄', '🛡️', '🏷️', '📌'] },
+  ];
+
+  // Most specific words first: "น้ำมัน" must win over "น้ำ", "หนังสือ" over "หนัง".
+  const ICON_WORDS = [
+    [['น้ำมัน', 'เติมน้ำมัน', 'แก๊ส', 'ปั๊ม'], '⛽'], [['ผ่อน', 'บัตรเครดิต', 'หนี้', 'กู้'], '💳'],
+    [['ชานม', 'ชาไข่มุก', 'bubble'], '🧋'], [['กาแฟ', 'coffee', 'คาเฟ่', 'cafe'], '☕'], [['ปิ้งย่าง', 'ชาบู', 'สุกี้', 'หมูกระทะ'], '🍲'],
+    [['ขนม', 'ของหวาน', 'เค้ก', 'เบเกอรี่'], '🍰'], [['ผลไม้'], '🍎'], [['เหล้า', 'เบียร์', 'ปาร์ตี้', 'สังสรรค์'], '🍻'],
+    [['ข้าว', 'อาหาร', 'กิน', 'มื้อ', 'food'], '🍜'], [['เครื่องดื่ม', 'น้ำดื่ม'], '🥤'],
+    [['แท็กซี่', 'taxi', 'grab', 'bolt', 'วิน'], '🚕'], [['bts', 'mrt', 'รถไฟ', 'รถไฟฟ้า'], '🚇'], [['รถเมล์', 'รถบัส', 'bus'], '🚌'],
+    [['มอเตอร์ไซค์', 'มอไซค์'], '🏍️'], [['ทางด่วน'], '🛣️'], [['จอดรถ', 'ที่จอด'], '🅿️'], [['เครื่องบิน', 'ตั๋วบิน', 'flight'], '✈️'],
+    [['ท่องเที่ยว', 'เที่ยว', 'ทริป', 'trip', 'โรงแรม'], '🏖️'], [['รถ', 'เดินทาง', 'car'], '🚗'],
+    [['ค่าไฟ', 'ไฟฟ้า'], '💡'], [['ค่าน้ำ', 'ประปา'], '💧'], [['เน็ต', 'internet', 'wifi', 'ไวไฟ'], '📶'], [['โทรศัพท์', 'มือถือ', 'ค่าโทร'], '📱'],
+    [['ห้อง', 'บ้าน', 'เช่า', 'คอนโด', 'หอ'], '🏠'], [['ซักผ้า', 'ซักรีด'], '🧺'], [['ของใช้', 'ทำความสะอาด'], '🧴'],
+    [['รองเท้า'], '👟'], [['เสื้อ', 'กางเกง', 'ผ้า', 'แฟชั่น'], '👕'], [['กระเป๋า'], '👜'], [['เครื่องสำอาง', 'แต่งหน้า', 'สกินแคร์', 'skincare'], '💄'],
+    [['ซูเปอร์', 'supermarket', 'ตลาด', 'ของสด', 'เซเว่น', '7-11'], '🛒'], [['ช้อป', 'shopping', 'ออนไลน์', 'shopee', 'lazada'], '🛍️'],
+    [['ฟัน', 'ทันต'], '🦷'], [['ยา', 'หมอ', 'คลินิก', 'โรงพยาบาล', 'สุขภาพ'], '💊'], [['ฟิตเนส', 'ยิม', 'gym', 'ออกกำลัง'], '🏋️'],
+    [['ตัดผม', 'ทำผม', 'ร้านเสริมสวย'], '💇'], [['นวด', 'สปา', 'spa'], '💆'],
+    [['หนังสือ', 'เรียน', 'คอร์ส', 'ค่าเทอม', 'การศึกษา'], '📚'], [['หนัง', 'ภาพยนตร์', 'netflix', 'ดูหนัง', 'สตรีม'], '🎬'],
+    [['เกม', 'game'], '🎮'], [['เพลง', 'คอนเสิร์ต', 'spotify', 'ดนตรี'], '🎵'], [['บันเทิง'], '🎉'],
+    [['ลูก', 'เด็ก', 'นม'], '👶'], [['พ่อแม่', 'ครอบครัว', 'ให้ที่บ้าน'], '👪'], [['แมว'], '🐱'], [['หมา', 'สุนัข'], '🐶'], [['สัตว์เลี้ยง'], '🐾'],
+    [['ทำบุญ', 'บริจาค', 'วัด'], '🙏'], [['ของขวัญ', 'gift'], '🎁'], [['แฟน', 'เดท'], '❤️'], [['ประกัน'], '🛡️'], [['ภาษี'], '🧾'],
+    [['ออม', 'เก็บเงิน', 'saving'], '🐷'], [['ลงทุน', 'หุ้น', 'กองทุน', 'คริปโต', 'ดอกเบี้ย', 'ปันผล'], '📈'],
+    [['เงินเดือน', 'salary', 'ค่าจ้าง'], '💼'], [['โบนัส', 'bonus'], '🎁'], [['ฟรีแลนซ์', 'freelance', 'งานเสริม', 'พาร์ทไทม์'], '💻'],
+    [['ขายของ', 'ค้าขาย', 'ยอดขาย', 'ขาย'], '🏪'], [['คืนเงิน', 'เงินคืน', 'refund'], '💸'],
+  ];
+
+  /** A fitting emoji for a category name, or '' when nothing matches. */
+  function suggestIcon(name) {
+    const s = String(name || '').toLowerCase().replace(/\s+/g, '');
+    if (!s) return '';
+    for (const [words, icon] of ICON_WORDS) if (words.some((w) => s.includes(w.replace(/\s+/g, '')))) return icon;
+    return '';
+  }
+
+  /** First visible character (an emoji may span several code points), or '' for blank input. */
+  function firstGrapheme(text) {
+    const s = String(text || '').trim();
+    if (!s) return '';
+    if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+      for (const { segment } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)) return segment;
+    }
+    return Array.from(s).slice(0, 2).join('').replace(/^(.)(?![\uFE0F\u200D\u20E3\u{1F3FB}-\u{1F3FF}]).*$/u, '$1');
+  }
+
   const api = {
     uid, uuid, pad, toISODate, parseISODate, daysInMonth, formatMoney, formatSigned, formatNumber, formatCompact,
     monthLabel, monthShort, yearLabel, dayLabel, parseAmount, filterByMonth, filterByYear, totals, byCategory,
@@ -398,6 +452,7 @@
     nowHHMM, TIME_BUCKETS, timeBucket, byTimeOfDay, planTotals, planByCategory, findSampleIds,
     quarterOf, filterByQuarter, cutQuarter, quarterLabel, quarterMonths, shiftQuarter, byQuarter,
     monthSeries, isPlanTx, WEEKDAYS, byWeekday, frequentNotes, categoryVsAverage, projectMonth, noSpendDays,
+    EMOJI_GROUPS, suggestIcon, firstGrapheme,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

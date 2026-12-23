@@ -57,6 +57,22 @@
     </form>
   </dialog>
 
+  <dialog id="iconDialog" aria-labelledby="iconTitle">
+    <form id="iconForm" novalidate>
+      <div class="icon-head">
+        <span id="iconPreview" class="icon-preview" aria-hidden="true"></span>
+        <h2 id="iconTitle">เลือกไอคอน</h2>
+        <button type="button" class="icon-btn" data-icon-close aria-label="ปิด">✕</button>
+      </div>
+      <div id="iconTabs" class="icon-tabs" role="tablist" aria-label="กลุ่มไอคอน"></div>
+      <div id="iconGroups" class="icon-groups"></div>
+      <div class="icon-custom">
+        <input id="iconCustom" autocomplete="off" placeholder="หรือพิมพ์ / วาง emoji อื่น" aria-label="emoji อื่น">
+        <button class="btn primary" type="submit">ใช้</button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="tip" class="tooltip" role="tooltip" hidden></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 

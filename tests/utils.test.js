@@ -199,3 +199,23 @@ test('cutQuarter keeps the same span of a quarter', () => {
   const txs = [tx('2026-07-31', 1, 'a'), tx('2026-08-17', 2, 'a'), tx('2026-08-18', 4, 'a'), tx('2026-09-01', 8, 'a')];
   assert.deepEqual(U.cutQuarter(txs, 1, 17).map((t) => t.amount), [1, 2]);
 });
+
+test('suggestIcon guesses from Thai/English names, most specific word first', () => {
+  assert.equal(U.suggestIcon('ค่าน้ำมัน'), '⛽');
+  assert.equal(U.suggestIcon('ค่าน้ำ'), '💧');
+  assert.equal(U.suggestIcon('หนังสือ'), '📚');
+  assert.equal(U.suggestIcon('ดูหนัง'), '🎬');
+  assert.equal(U.suggestIcon('ชานม ไข่มุก'), '🧋');
+  assert.equal(U.suggestIcon('Grab'), '🚕');
+  assert.equal(U.suggestIcon('อะไรสักอย่าง'), '');
+  assert.equal(U.suggestIcon(''), '');
+});
+
+test('EMOJI_GROUPS has no duplicates and firstGrapheme keeps whole emoji', () => {
+  const all = U.EMOJI_GROUPS.flatMap((g) => g.list);
+  assert.ok(all.length > 100);
+  assert.equal(new Set(all).size, all.length);
+  assert.equal(U.firstGrapheme('  🏍️abc'), '🏍️');
+  assert.equal(U.firstGrapheme('👨‍👩‍👧 family'), '👨‍👩‍👧');
+  assert.equal(U.firstGrapheme('   '), '');
+});

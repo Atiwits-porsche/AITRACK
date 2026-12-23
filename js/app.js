@@ -57,6 +57,7 @@
   }
 
   function catName(id) { const c = S.getCategory(id); return c ? c.name : 'ไม่ระบุ'; }
+  function defaultIcon(type) { return type === 'income' ? '💵' : '🏷️'; }
   function catIcon(id) { const c = S.getCategory(id); return c ? c.icon : '❔'; }
 
   function isCurrentMonth() { return state.year === today.getFullYear() && state.month === today.getMonth(); }
@@ -390,7 +391,7 @@
     view.innerHTML = `
       <a class="back-link" href="#/categories">‹ สรุปหมวดหมู่</a>
       <div class="page-head cat-head">
-        <h1 class="cat-title"><span class="tx-icon" style="--cat:${catColor(cat)}">${esc(cat.icon)}</span>${esc(cat.name)}</h1>
+        <h1 class="cat-title"><button type="button" class="tx-icon cat-title-icon" style="--cat:${catColor(cat)}" data-act="pick-icon" data-id="${esc(cat.id)}" aria-label="เปลี่ยนไอคอน ${esc(cat.name)}" title="เปลี่ยนไอคอน">${esc(cat.icon)}</button>${esc(cat.name)}</h1>
         <button class="btn primary" data-act="add-in-cat" data-id="${esc(id)}">+ บันทึก${esc(cat.name)}</button>
       </div>
       ${monthSwitcher()}
@@ -905,14 +906,15 @@
         <ul class="cat-list">
           ${S.categories[type].map((c) => `<li>
             <span class="swatch" style="background:${catColor(c)}"></span>
-            <input class="cat-icon-input" value="${esc(c.icon)}" maxlength="4" data-cat-icon="${esc(c.id)}" aria-label="ไอคอน">
+            <button type="button" class="cat-icon-btn" data-act="pick-icon" data-id="${esc(c.id)}" aria-label="เปลี่ยนไอคอน ${esc(c.name)}" title="เปลี่ยนไอคอน">${esc(c.icon)}</button>
             <input class="cat-name-input" value="${esc(c.name)}" maxlength="30" data-cat-name="${esc(c.id)}" aria-label="ชื่อหมวดหมู่">
             <span class="muted small">${S.usageCount(c.id)} รายการ</span>
             ${c.other ? '<span class="small muted">ค่าเริ่มต้น</span>' : `<button class="icon-btn danger-text" data-act="del-cat" data-type="${type}" data-id="${esc(c.id)}" aria-label="ลบ ${esc(c.name)}">✕</button>`}
           </li>`).join('')}
         </ul>
         <form class="add-cat" data-type="${type}">
-          <input name="icon" placeholder="${type === 'income' ? '💵' : '🏷️'}" maxlength="4" class="cat-icon-input" aria-label="ไอคอน">
+          <button type="button" class="cat-icon-btn suggested" data-act="pick-new-icon" aria-label="เลือกไอคอนหมวดใหม่" title="เลือกไอคอน">${defaultIcon(type)}</button>
+          <input type="hidden" name="icon">
           <input name="name" placeholder="ชื่อหมวดหมู่ใหม่" maxlength="30" required aria-label="ชื่อหมวดหมู่ใหม่">
           <button class="btn">เพิ่ม</button>
         </form>
@@ -970,7 +972,7 @@
       e.preventDefault();
       const name = f.name.value.trim();
       if (!name) return;
-      S.addCategory(f.dataset.type, name, f.icon.value.trim());
+      S.addCategory(f.dataset.type, name, f.icon.value || U.suggestIcon(name) || defaultIcon(f.dataset.type));
       toast(`เพิ่มหมวดหมู่ "${name}" แล้ว`);
       render();
     }));
@@ -978,9 +980,9 @@
       const v = inp.value.trim();
       if (v) { S.updateCategory(inp.dataset.catName, { name: v }); toast('บันทึกชื่อแล้ว'); }
     }));
-    view.querySelectorAll('[data-cat-icon]').forEach((inp) => inp.addEventListener('change', () => {
-      const v = inp.value.trim();
-      if (v) S.updateCategory(inp.dataset.catIcon, { icon: v });
+    // Until an icon is picked, the new-category button previews one guessed from the name.
+    view.querySelectorAll('.add-cat').forEach((f) => f.name.addEventListener('input', () => {
+      if (!f.icon.value) f.querySelector('.cat-icon-btn').textContent = U.suggestIcon(f.name.value) || defaultIcon(f.dataset.type);
     }));
     $('#importFile').addEventListener('change', async (e) => {
       const file = e.target.files[0];
@@ -1123,6 +1125,56 @@
   }
 
   /* ---------- Add / edit dialog ---------- */
+
+  /* ---------- Icon picker ---------- */
+
+  const iconDlg = $('#iconDialog');
+  let onIconPick = null;
+  {
+    const groups = U.EMOJI_GROUPS;
+    $('#iconTabs').innerHTML = groups.map((g, i) => `<button type="button" class="chip" role="tab" data-icon-tab="${i}" aria-selected="${i === 0}">${g.list[0]} ${esc(g.name)}</button>`).join('');
+    $('#iconGroups').innerHTML = groups.map((g, i) => `<section class="icon-group" data-icon-group="${i}"><h3>${esc(g.name)}</h3><div class="emoji-grid">${
+      g.list.map((e) => `<button type="button" class="emoji-btn" data-emoji="${e}" aria-label="${e}" aria-pressed="false">${e}</button>`).join('')}</div></section>`).join('');
+    const box = $('#iconGroups');
+    const choose = (emoji) => { const fn = onIconPick; onIconPick = null; iconDlg.close(); if (fn && emoji) fn(emoji); };
+    iconDlg.addEventListener('click', (e) => {
+      if (e.target === iconDlg || e.target.closest('[data-icon-close]')) return iconDlg.close();
+      const btn = e.target.closest('[data-emoji]');
+      if (btn) return choose(btn.dataset.emoji);
+      const tab = e.target.closest('[data-icon-tab]');
+      if (tab) box.querySelector(`[data-icon-group="${tab.dataset.iconTab}"]`).scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+    // Keep the active tab in step with what is scrolled into view.
+    box.addEventListener('scroll', () => {
+      const top = box.getBoundingClientRect().top + 8;
+      let cur = 0;
+      box.querySelectorAll('[data-icon-group]').forEach((sec, i) => { if (sec.getBoundingClientRect().top <= top) cur = i; });
+      $('#iconTabs').querySelectorAll('[data-icon-tab]').forEach((t, i) => t.setAttribute('aria-selected', String(i === cur)));
+    }, { passive: true });
+    $('#iconCustom').addEventListener('input', (e) => { $('#iconPreview').textContent = U.firstGrapheme(e.target.value) || $('#iconPreview').dataset.current; });
+    $('#iconForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = U.firstGrapheme($('#iconCustom').value);
+      if (!v) return $('#iconCustom').focus();
+      choose(v);
+    });
+    iconDlg.addEventListener('close', () => { onIconPick = null; });
+  }
+
+  function openIconPicker(current, title, onPick) {
+    onIconPick = onPick;
+    $('#iconTitle').textContent = title;
+    $('#iconPreview').textContent = current;
+    $('#iconPreview').dataset.current = current;
+    $('#iconCustom').value = '';
+    iconDlg.querySelectorAll('[data-emoji]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.emoji === current)));
+    iconDlg.showModal();
+    const sel = iconDlg.querySelector('[aria-pressed="true"]');
+    const box = $('#iconGroups');
+    box.scrollTop = 0;
+    if (sel) box.scrollTop = sel.closest('[data-icon-group]').offsetTop - box.offsetTop;
+    box.dispatchEvent(new Event('scroll'));
+  }
 
   const dlg = $('#txDialog');
   const form = $('#txForm');
@@ -1321,6 +1373,25 @@
     'clear-config': () => { if (confirm('ยกเลิกการเชื่อมต่อ Supabase ในเบราว์เซอร์นี้?')) { Cloud.clearConfig(); location.reload(); } },
     'migrate': () => { const n = Cloud.migrateLocalData(); toast(`ย้ายข้อมูล ${n} รายการขึ้นบัญชีแล้ว`); render(); },
     'skip-migrate': () => { Cloud.skipMigration(); render(); },
+    'pick-icon': (el) => {
+      const cat = S.getCategory(el.dataset.id);
+      if (!cat) return;
+      openIconPicker(cat.icon, `ไอคอนของ "${cat.name}"`, (icon) => {
+        if (icon === cat.icon) return;
+        S.updateCategory(cat.id, { icon });
+        render();
+        toast(`เปลี่ยนไอคอน ${cat.name} เป็น ${icon} แล้ว`);
+      });
+    },
+    'pick-new-icon': (el) => {
+      const f = el.closest('form');
+      openIconPicker(el.textContent, f.name.value.trim() ? `ไอคอนของ "${f.name.value.trim()}"` : 'ไอคอนหมวดใหม่', (icon) => {
+        f.icon.value = icon;
+        el.textContent = icon;
+        el.classList.remove('suggested');
+        f.name.focus();
+      });
+    },
     'del-cat': (el) => {
       const cat = S.getCategory(el.dataset.id);
       const n = S.usageCount(el.dataset.id);
@@ -1431,6 +1502,18 @@
   Cloud.init().catch((e) => console.error('Cloud init failed', e)).finally(render);
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    // Pick up a new version without the person having to refresh twice: check when the app comes back
+    // into view, and reload once the new worker takes over (after any open form is closed).
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    const reloadNow = () => { if (!reloading) { reloading = true; location.reload(); } };
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) return;
+      const open = [dlg, iconDlg].find((d) => d.open);
+      if (open) open.addEventListener('close', reloadNow, { once: true }); else reloadNow();
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch(() => {});
   }
 })();
